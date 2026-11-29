@@ -23,6 +23,7 @@ TABLES = {
     "Epene6sRljkIPqp7deopV8": ("snapshot", "snapshot.json"),
     "hpr7iAwVjW4B1yUKR4Iym9": ("audit", "audit.json"),
     "L2XpEYpZb71srUm0Jt3fXN": ("rate", "rate.json"),
+    "oWnErSd1cT00000000000001": ("owners", "owners.json"),
 }
 ID_TO_TABLE = {k: v[0] for k, v in TABLES.items()}
 TABLE_TO_ID = {v[0]: k for k, v in TABLES.items()}
@@ -68,6 +69,27 @@ def init_db(force_seed=False):
                         "INSERT OR REPLACE INTO %s (record_id,data,updated_at) VALUES (?,?,?)" % t,
                         (rid, json.dumps(flat, ensure_ascii=False), _now()),
                     )
+        # 归属人字典：若为空，用现有资产里出现过的归属人 + 默认值初始化（历史库升级兼容）。
+        # 放在连接块内，随 with 提交；每次启动都检查，用户删空后不会再次自动灌入。
+        if c.execute("SELECT COUNT(*) FROM owners").fetchone()[0] == 0 and not force_seed:
+            names = []
+            for row in c.execute("SELECT data FROM assets"):
+                try:
+                    o = json.loads(row["data"]).get("归属人", "")
+                    if isinstance(o, dict):
+                        o = o.get("select", "")
+                    if o and o not in names:
+                        names.append(o)
+                except Exception:
+                    pass
+            for d in ("本人", "配偶"):
+                if d not in names:
+                    names.append(d)
+            for i, name in enumerate(names):
+                c.execute(
+                    "INSERT OR REPLACE INTO owners (record_id,data,updated_at) VALUES (?,?,?)",
+                    ("seed_owner_%02d" % i, json.dumps({"归属人": name}, ensure_ascii=False), _now()),
+                )
     return True
 
 

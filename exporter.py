@@ -70,6 +70,23 @@ def _rates():
     return out
 
 
+def _owner_labels():
+    """归属人ID→名称映射；兼容早期只存名称的字典记录（record_id 作 id）。"""
+    out = {}
+    for r in storage.query("owners"):
+        oid = r.get("归属人ID") or r.get("record_id") or ""
+        name = r.get("归属人") or r.get("oName") or ""
+        if oid and name:
+            out[oid] = name
+    return out
+
+
+def _owner_label(val, labels):
+    if not val:
+        return ""
+    return labels.get(val, val)  # ID→名称；旧名称或孤立值原样
+
+
 def _rate_of(cur, rates):
     if not cur or cur == "人民币":
         return 1.0
@@ -79,6 +96,7 @@ def _rate_of(cur, rates):
 def build_workbook():
     """返回一个 openpyxl Workbook（内存中），不落盘。"""
     rates = _rates()
+    owner_labels = _owner_labels()
     assets = storage.query("assets")
     txn = storage.query("txn")
 
@@ -125,7 +143,7 @@ def build_workbook():
             tot_gain += gain
 
         values = [
-            name, rec.get("产品代码型号", ""), cat, rec.get("归属人", ""), rec.get("机构", ""),
+            name, rec.get("产品代码型号", ""), cat, _owner_label(rec.get("归属人", ""), owner_labels), rec.get("机构", ""),
             cur, _d10(rec.get("购买日")), round(principal, 2), round(market, 2),
             meta.get("track", ""), meta.get("share", ""), meta.get("nav", ""), meta.get("navDate", ""),
             round(cny_p, 2), round(cny_m, 2), gain,

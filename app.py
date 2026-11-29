@@ -120,6 +120,63 @@ def api_refresh_rate():
         _rate_lock.release()
 
 
+_last_sync = {"at": None, "payload": None}
+SYNC_CACHE_SEC = 10  # 10 秒内重复调用直接复用，避免打开网页与手动点击重复抓外网
+
+
+@app.route("/api/sync-all", methods=["POST"])
+def api_sync_all():
+    """一键同步：抓取所有产品的净值 + 最新汇率。
+    复用各自的锁防止并发冲突；某一项失败不影响另一项。"""
+    now = datetime.datetime.now()
+    if (force := (request.json or {}).get("force", False)) is False and _last_sync["payload"]:
+        try:
+            age = (now - datetime.datetime.strptime(_last_sync["at"], "%Y-%m-%d %H:%M:%S")).total_seconds()
+            if 0 <= age < SYNC_CACHE_SEC:
+                return jsonify({"ok": True, **_last_sync["payload"], "cached": True})
+        except Exception:
+            pass
+
+    out = {"at": now.strftime("%Y-%m-%d %H:%M:%S")}
+
+    # 净值：全部产品（内部按来源路由，能抓的抓、手工维护的跳过）
+    if not _refresh_lock.acquire(blocking=False):
+        out["nav"] = {"ok": False, "msg": "正在抓取中"}
+    else:
+        try:
+            import nav_fetch
+            rs = nav_fetch.run(verbose=False)
+            ok = sum(1 for r in (rs or []) if r.get("status") == "ok")
+            fail = sum(1 for r in (rs or []) if r.get("status") == "fail")
+            skip = sum(1 for r in (rs or []) if r.get("status") == "skip")
+            out["nav"] = {"ok": True, "success": ok, "fail": fail, "skip": skip,
+                          "total": len(rs or []), "results": rs}
+        except Exception as e:
+            out["nav"] = {"ok": False, "msg": str(e)}
+        finally:
+            _refresh_lock.release()
+
+    # 汇率
+    if not _rate_lock.acquire(blocking=False):
+        out["rate"] = {"ok": False, "msg": "正在抓取中"}
+    else:
+        try:
+            import rate_fetch
+            rs = rate_fetch.run(verbose=False)
+            rates = {r["currency"]: r["rate"] for r in rs["results"] if r["status"] == "ok"}
+            out["rate"] = {"ok": bool(rates), "rates": rates,
+                           "source": rs.get("source", ""), "time": rs.get("time", "")}
+        except Exception as e:
+            out["rate"] = {"ok": False, "msg": str(e)}
+        finally:
+            _rate_lock.release()
+
+    payload = dict(out)
+    _last_sync["at"] = out["at"]
+    _last_sync["payload"] = payload
+    return jsonify({"ok": True, **out})
+
+
 @app.route("/api/export")
 def api_export():
     """导出登记的资产明细为 Excel（只读，不改数据）。"""
@@ -134,6 +191,32 @@ def api_export():
         )
     except Exception as e:
         return jsonify({"ok": False, "msg": "导出失败：%s" % e}), 500
+
+
+@app.route("/api/ai/config")
+def api_ai_config():
+    """AI 设置：只回传脱敏后的密钥尾号，绝不把完整密钥发给页面。"""
+    import ai_advisor
+    return jsonify(ai_advisor.public_config())
+
+
+@app.route("/api/ai/config", methods=["POST"])
+def api_ai_save_config():
+    import ai_advisor
+    body = request.json or {}
+    return jsonify(ai_advisor.save_config(
+        body.get("apiKey"), body.get("model", ""), body.get("endpoint", "")))
+
+
+@app.route("/api/ai/advice", methods=["POST"])
+def api_ai_advice():
+    """本机调用大模型生成处置建议；持仓字段在后端做匿名化白名单后再送出。"""
+    import ai_advisor
+    try:
+        return jsonify(ai_advisor.advise(request.json or {}))
+    except Exception as e:
+        return jsonify({"ok": False, "ai": None, "candidates": [],
+                        "errors": ["生成失败：%s: %s" % (type(e).__name__, e)]}), 500
 
 
 @app.route("/api/status")
