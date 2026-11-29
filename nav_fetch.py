@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """净值抓取：按资产台账登记的跟踪代码，逐个抓取最新净值。
 
-数据源按产品自动路由（看备注 JSON）：
+数据源按产品自动路由（看备注 JSON 的 src「产品来源」字段，前端下拉写入）：
 - src="汇丰基金" → 汇丰投资单公开报价接口（代销基金，见 hsbc_fund_fetch.py）；
-- regCode（产品登记编码）→ 中国理财网（浙银理财等非中银产品，见 chinawealth_fetch.py）；
-- 否则 → 中银理财官网 https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode
-  （该接口按日期升序返回，取最后一条才是最新净值）。
+- src="浙银等其他银行理财" → 中国理财网（需 regCode，见 chinawealth_fetch.py）；
+- src="中银理财" → 中银理财官网；
+- 旧数据无 src 时按 regCode 是否 Z 开头兼容推断。
+中银官网：https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode
+（该接口按日期升序返回，取最后一条才是最新净值）。
 
 抓到的净值写回「备注」JSON 的 nav / navDate；有份额则自动重算市值。
 每次成功更新写一条市值快照 + 一条操作留痕。
@@ -74,11 +76,14 @@ def fetch_nav(code, retries=2):
 def fetch_for(rec, code, meta):
     """按产品登记的来源路由数据源。
 
-    备注 JSON 里带 src="汇丰基金" → 汇丰投资单接口（代销基金）；
-    带 regCode（产品登记编码）→ 中国理财网（浙银理财等非中银产品）；
-    否则 → 中银理财官网。返回 (净值, 日期, 币种, 错误原因)。
+    按备注 JSON 的 src（产品来源）显式路由：汇丰基金 / 浙银等其他银行理财 /
+    中银理财。旧数据无 src 时按 regCode 是否 Z 开头兼容推断。
+    返回 (净值, 日期, 币种, 错误原因)。
     """
     src = str(meta.get("src", "") or "").strip()
+    reg_code = str(meta.get("regCode", "") or "").strip()
+
+    # 1) 显式来源优先（前端「产品来源」下拉写入）。
     if src == "汇丰基金":
         try:
             import hsbc_fund_fetch
@@ -86,10 +91,21 @@ def fetch_for(rec, code, meta):
             return None, None, None, "汇丰基金模块不可用：%s" % e
         nv, d, cur = hsbc_fund_fetch.fetch_nav(code)
         return nv, d, cur, ("" if nv is not None else hsbc_fund_fetch.last_error())
-    reg_code = str(meta.get("regCode", "") or "").strip()
-    # 产品登记编码以 Z 开头（银行业理财信息登记系统编码规则）。
-    # 若误填成销售代码/份额代码（非 Z 开头），不能据此走中国理财网，
-    # 否则必然查不到——回退中银官网，避免误填导致刷新失败。
+    if src == "浙银等其他银行理财":
+        if not reg_code:
+            return None, None, None, "浙银等其他银行理财缺少产品登记编码（Z 开头）"
+        try:
+            import chinawealth_fetch
+        except Exception as e:
+            return None, None, None, "中国理财网模块不可用：%s" % e
+        nv, d, cur = chinawealth_fetch.fetch_nav(code, reg_code)
+        return nv, d, cur, ("" if nv is not None else chinawealth_fetch.last_error())
+    if src == "中银理财":
+        nv, d, cur = fetch_nav(code)
+        return nv, d, cur, ("" if nv is not None else "中银理财官网未查到该产品净值")
+
+    # 2) 兼容旧数据（无 src）：仅 Z 开头的登记编码才走中国理财网。
+    #    误填成销售代码/份额代码（非 Z 开头）时回退中银官网，避免刷新失败。
     if reg_code and reg_code.upper().startswith("Z"):
         try:
             import chinawealth_fetch
