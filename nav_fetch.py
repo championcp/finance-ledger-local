@@ -22,6 +22,11 @@ API = "https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode"
 TIMEOUT = 20
 DEFAULT_ALIAS = {"ZYD3202A": "QQGPJUSDRKI"}
 
+# 只有净值型产品才做净值抓取；存款/存单/房产/负债等余额固定类没有净值，
+# 即使历史数据里误填了代码或份额，也必须跳过，避免前端一直显示「待更新」。
+NAV_CATS = {"银行理财", "货币基金", "债券基金", "股票基金", "指数基金",
+            "股票", "债券", "保险理财"}
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MAPPING_FILE = os.path.join(BASE_DIR, "mapping.json")
 
@@ -82,7 +87,10 @@ def fetch_for(rec, code, meta):
         nv, d, cur = hsbc_fund_fetch.fetch_nav(code)
         return nv, d, cur, ("" if nv is not None else hsbc_fund_fetch.last_error())
     reg_code = str(meta.get("regCode", "") or "").strip()
-    if reg_code:
+    # 产品登记编码以 Z 开头（银行业理财信息登记系统编码规则）。
+    # 若误填成销售代码/份额代码（非 Z 开头），不能据此走中国理财网，
+    # 否则必然查不到——回退中银官网，避免误填导致刷新失败。
+    if reg_code and reg_code.upper().startswith("Z"):
         try:
             import chinawealth_fetch
         except Exception as e:
@@ -129,6 +137,11 @@ def run(verbose=True):
     results = []
     for rec in assets:
         name = rec.get("名称", "")
+        cat = str(rec.get("分类", "") or "").strip()
+        if cat not in NAV_CATS:
+            results.append({"name": name, "status": "skip",
+                            "msg": "余额固定类（%s）无净值，已跳过" % (cat or "未分类")})
+            continue
         code = track_code(rec, alias)
         meta = parse_meta(rec.get("备注", ""))
         share = meta.get("share", "")

@@ -52,6 +52,8 @@ tr.rowclick{cursor:pointer}
 tr.rowclick:hover{background:#f8fafc}
 tr.rowclick.open{background:#eef4ff}
 .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#assetForm.fixed .navfield,#assetForm.fixed .navtip{display:none}
+#assetForm:not(.fixed) .fixedtip{display:none}
 .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
 .field input,.field select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff;color:var(--ink)}
 .field select{width:auto;max-width:100%}
@@ -125,14 +127,13 @@ tr.rowclick.open{background:#eef4ff}
   <!-- 唯一登记入口 -->
   <div class="section-title"><span class="bar"></span>我的理财 <span class="sub">只在这里登记，历史自动记录 · 点一行看它的来龙去脉</span></div>
   <div class="card" style="background:linear-gradient(135deg,#f0f7ff,#faf5ff);border-color:#d5e5ff;margin-bottom:14px">
-    <div style="font-weight:700;margin-bottom:8px">净值自动跟踪 · 每笔理财产品需要登记这些信息</div>
+    <div style="font-weight:700;margin-bottom:8px">登记前先看：你的产品属于哪一类？</div>
     <div style="font-size:13px;line-height:1.9;color:#374151">
-      <b>① 净值代码</b>：产品管理公司官网的份额代码（中银理财可在 bocwm.cn 查；不知道就填银行 App 里的销售代码，如 <code>ZYD3202A</code>）。<br>
-      <b>② 持有份额</b>：银行 App 该产品持仓详情页的"持有份额"，只需登记一次。<br>
-      <b>③ 最新净值</b>：本机每天自动抓取官网净值并写入，无需你操作；市值 = 份额 × 净值，系统自动算。<br>
-      <b>④ 货币种类 / 到期日 / 购买日</b>：照实填，用于折合人民币和到期提醒。
+      <b>① 净值型</b>（银行理财 / 各类基金 / 股票 / 债券 / 保险理财）：填 <b>净值代码</b>（份额代码或银行 App 销售代码，如 <code>ZYD3202A</code>）、<b>持有份额</b>（持仓详情页抄一次）。<b>最新净值</b>由本机每天自动抓取，市值 = 份额 × 净值，不用手算。<br>
+      <b>② 余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 负债）：<b>没有净值，只需填「当前金额」</b>（填银行 App 显示的余额即可），不用填净值代码和份额，也不会显示「待更新」。<br>
+      <b>③ 通用字段</b>：货币种类 / 到期日 / 购买日照实填，用于折合人民币和到期提醒。
     </div>
-    <div class="hint" style="margin-top:8px">存款、大额存单等余额固定的产品不用填份额和净值，直接填当前金额即可。</div>
+    <div class="hint" style="margin-top:8px">新增表单会按你选的「分类」自动切换成对应的字段，选存款类时净值相关输入框会自动隐藏。</div>
   </div>
   <div class="card">
     <div class="toolbar">
@@ -252,6 +253,9 @@ var F = {
 
 var LIAB_CATS = ['房贷','车贷','信用卡欠款'];
 var CATS = ['活期','定期存款','大额存单','银行理财','货币基金','债券基金','股票基金','指数基金','股票','债券','保险理财','黄金','房产','房贷','车贷','信用卡欠款','其他'];
+/* 只有净值型产品才需要「净值代码/份额/净值」；存款、存单、房产、负债等余额固定，直接填当前金额 */
+var NAV_CATS = ['银行理财','货币基金','债券基金','股票基金','指数基金','股票','债券','保险理财'];
+function isNavCat(cat){ return NAV_CATS.indexOf(cat)>=0; }
 var OWNERS = ['本人','配偶','家庭共用'];
 var STATUSES = ['持有中','已到期','已赎回'];
 var CURRENCIES = ['人民币','美元','港币'];
@@ -509,9 +513,9 @@ function buildAdvice(){
   var out=[], totalAsset=t.asset;
   var noCur=STORE.assets.filter(function(r){ return !selOf(r,F.aCurrency); }).length;
   if(noCur) out.push('有 '+noCur+' 笔资产还没登记币种，暂按人民币统计。点对应行的「改」补上币种，数字才准确（尤其美元、港币产品）。');
-  var needTrack=STORE.assets.filter(function(r){ var m=navMeta(r); return (navTrack(r)||m.share) && (!m.share||!navTrack(r)); }).length;
+  var needTrack=STORE.assets.filter(function(r){ if(!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return (navTrack(r)||m.share) && (!m.share||!navTrack(r)); }).length;
   if(needTrack) out.push('有 '+needTrack+' 笔净值型产品还缺「份额」或「净值代码」，每日净值速报暂时算不了它的市值。点对应行的「改」补齐即可。');
-  var staleNav=STORE.assets.filter(function(r){ var m=navMeta(r); return m.nav && m.navDate && m.navDate<d10(new Date().toISOString()); }).length;
+  var staleNav=STORE.assets.filter(function(r){ if(!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return m.nav && m.navDate && m.navDate<d10(new Date().toISOString()); }).length;
   if(staleNav) out.push('有 '+staleNav+' 笔产品的净值日期不是最新的，市值可能不是实时值，记得同步最新净值。');
   var cash=(bd['活期']||0)+(bd['货币基金']||0);
   var cashRatio= totalAsset>0 ? cash/totalAsset : 0;
@@ -617,7 +621,8 @@ function detailHTML(assetName){
   var au=STORE.audit.filter(function(r){ return txtOf(r,F.uTarget).indexOf(assetName)>=0; }).slice().reverse();
   var h='<div class="detail-inner">';
   var meta=navMeta(curRec||{}), track=navTrack(curRec||{});
-  if(track || meta.share || meta.nav){
+  var dIsNav=curRec ? isNavCat(selOf(curRec,F.aCat)) : false;
+  if(dIsNav && (track || meta.share || meta.nav)){
     h+='<h4>净值跟踪</h4>';
     h+='<div class="binding" style="line-height:1.9">'+
       '净值代码：<b>'+esc(track||'未填')+'</b>　份额：<b>'+esc(meta.share||'未填')+'</b><br>'+
@@ -663,6 +668,8 @@ function renderMainTable(){
     var gainCls = gain>0?'money-up':(gain<0?'money-down':'');
     var open = EXPANDED===id;
     var meta=navMeta(r), track=navTrack(r), share=meta.share, nav=meta.nav, navDate=meta.navDate;
+    var isNavAsset = isNavCat(selOf(r,F.aCat));
+    if(!isNavAsset){ track=''; share=''; nav=''; navDate=''; }  /* 余额型即使残留旧净值字段也不展示 */
     var isTrack = !!track || !!share;
     var need = isTrack && (!share || !track);
     var orgLine = txtOf(r,F.aOrg) ? '<div class="hint">'+esc(txtOf(r,F.aOrg))+(txtOf(r,F.aOwner)?' · '+esc(txtOf(r,F.aOwner)):'')+'</div>' : '';
@@ -710,25 +717,28 @@ function setSync(ok,text){
 function selHTML(name,options,cur){
   return '<select name="'+name+'">'+options.map(function(o){return '<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>';
 }
-function field(label,inner){ return '<div class="field"><label>'+label+'</label>'+inner+'</div>'; }
+function field(label,inner,cls){ return '<div class="field'+(cls?' '+cls:'')+'"><label>'+label+'</label>'+inner+'</div>'; }
 function buildAssetForm(){
   document.getElementById('assetForm').innerHTML=
-    '<div style="grid-column:1/-1;background:#f0f7ff;border:1px solid #d5e5ff;border-radius:8px;padding:10px 12px;font-size:12px;color:#1e40af;line-height:1.7">'+
-      '<b>净值自动跟踪</b>：这些产品你能从银行 App 查到净值，登记后由本机任务自动抓取、按份额算出市值。带 * 的建议填，没填不影响保存。<br>'+
-      '① 净值代码 = 份额/销售代码（中银理财如 <code>QQGPJUSDRKI</code>，浙银理财如 <code>ZYJXG0006A</code>，汇丰基金如 <code>U50001</code>）；浙银理财等非中银产品还要填「产品登记编码」（Z 开头，如 <code>Z7011825000176</code>）；汇丰代销基金把「净值数据源」选为「汇丰基金」（代码填汇丰投资单上的编号）。② 份额从持仓详情看；③ 净值每日自动更新，市值系统算。'+
+    '<div class="navtip" style="grid-column:1/-1;background:#f0f7ff;border:1px solid #d5e5ff;border-radius:8px;padding:10px 12px;font-size:12px;color:#1e40af;line-height:1.7">'+
+      '<b>净值自动跟踪</b>：净值型产品（银行理财 / 各类基金 / 股票 / 债券 / 保险理财）登记后由本机任务自动抓净值、按份额算市值。带 * 的建议填，没填不影响保存。<br>'+
+      '① 净值代码 = 份额/销售代码（中银理财如 <code>QQGPJUSDRKI</code>，浙银理财如 <code>ZYJXG0006A</code>，汇丰基金如 <code>U50001</code>）。<b>中银理财只填净值代码即可，「产品登记编码」留空</b>；浙银理财等非中银银行理财才填「产品登记编码」（Z 开头，如 <code>Z7011825000176</code>）；汇丰代销基金把「净值数据源」选为「汇丰基金」（代码填汇丰投资单上的编号）。② 份额从持仓详情看；③ 净值每日自动更新，市值系统算。'+
+    '</div>'+
+    '<div class="fixedtip" style="grid-column:1/-1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:12px;color:#166534;line-height:1.7">'+
+      '<b>余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 各类负债）：没有净值，不用填净值代码、份额、净值。<b>只需填「当前金额」</b>（存款就填银行 App 显示的余额），系统不会显示「待更新」。'+
     '</div>'+
     field('名称 *','<input name="aName" required placeholder="如：中银理财美元日日开">')+
     field('分类 *',selHTML('aCat',CATS,'银行理财'))+
     field('机构','<input name="aOrg" placeholder="如：招商银行">')+
     field('货币种类 *',selHTML('aCurrency',CURRENCIES,'人民币'))+
-    field('① 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">')+
-    field('产品登记编码','<input name="aRegCode" placeholder="浙银理财等非中银产品填，如 Z7011825000176">')+
-    field('净值数据源',selHTML('aSrc',['自动','汇丰基金'],'自动'))+
-    field('② 持有份额 *','<input name="aShare" type="number" step="0.0001" placeholder="如 47998.65">')+
-    field('③ 最新净值','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">')+
-    field('净值日期','<input name="aNavDate" type="date">')+
+    field('① 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">','navfield')+
+    field('产品登记编码','<input name="aRegCode" placeholder="中银理财留空；浙银理财等非中银填 Z 开头编码">','navfield')+
+    field('净值数据源',selHTML('aSrc',['自动','汇丰基金'],'自动'),'navfield')+
+    field('② 持有份额 *','<input name="aShare" type="number" step="0.0001" placeholder="如 47998.65">','navfield')+
+    field('③ 最新净值','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">','navfield')+
+    field('净值日期','<input name="aNavDate" type="date">','navfield')+
     field('投入本金','<input name="aPrincipal" type="number" step="0.01" placeholder="0.00">')+
-    field('当前金额 *','<input name="aMarket" type="number" step="0.01" placeholder="填了份额和净值可留空">')+
+    field('当前金额 *','<input name="aMarket" type="number" step="0.01" placeholder="净值型可留空（份额×净值）；余额型必填">')+
     field('购买日','<input name="aBuyDate" type="date">')+
     field('更新日期','<input name="aUpdate" type="date">')+
     field('到期日','<input name="aDue" type="date">')+
@@ -740,6 +750,21 @@ function buildAssetForm(){
       '<button type="button" class="btn ghost" id="cancelAsset">取消</button>'+
       '<input type="hidden" name="editId" value="">'+
     '</div>';
+  syncAssetFormByCat();
+}
+/* 分类切换：净值型显示净值字段、余额型隐藏；余额型清空残留的净值输入 */
+function syncAssetFormByCat(){
+  var f=document.getElementById('assetForm');
+  if(!f) return;
+  var catObj=f.elements.namedItem('aCat');
+  if(!catObj) return;
+  var nav=isNavCat(catObj.value);
+  f.classList.toggle('fixed',!nav);
+  if(!nav){
+    ['aTrack','aRegCode','aShare','aNav','aNavDate'].forEach(function(n){
+      var el=f.elements.namedItem(n); if(el) el.value='';
+    });
+  }
 }
 function buildTxnForm(){
   document.getElementById('txnForm').innerHTML=
@@ -752,9 +777,12 @@ function buildTxnForm(){
 function assetPV(form){
   var g=function(n){var e=form.elements.namedItem(n);return e?e.value:'';};
   var pv={};
-  var track=g('aTrack').trim(), share=g('aShare').trim(), nav=g('aNav').trim(), navDate=g('aNavDate').trim();
-  var regCode=g('aRegCode')?g('aRegCode').trim():'';
-  var src=g('aSrc')||'自动';
+  var cat=g('aCat'), navCat=isNavCat(cat);
+  /* 余额固定型（存款/存单/房产/负债等）不保存任何净值字段，避免误判为「待更新」 */
+  var track=navCat?g('aTrack').trim():'', share=navCat?g('aShare').trim():'';
+  var nav=navCat?g('aNav').trim():'', navDate=navCat?g('aNavDate').trim():'';
+  var regCode=navCat&&g('aRegCode')?g('aRegCode').trim():'';
+  var src=navCat?(g('aSrc')||'自动'):'自动';
   var manualMv=g('aMarket').trim();
   var mv = manualMv==='' ? (num(share)*num(nav)) : num(manualMv);
   var meta={ memo:g('aNote').trim(), share:share, nav:nav, navDate:navDate, track:track };
@@ -906,6 +934,10 @@ function bindEvents(){
     f.elements.namedItem('aUpdate').value=todayStr();
     f.style.display='grid';
   };
+  document.getElementById('assetForm').addEventListener('change',function(e){
+    if(e.target && e.target.name==='aCat') syncAssetFormByCat();
+    saveDraft('asset',this);
+  });
   document.getElementById('assetForm').addEventListener('input',function(){ saveDraft('asset',this); });
   document.getElementById('assetForm').addEventListener('click',function(e){
     if(e.target.id==='cancelAsset') hideForm('assetForm');
@@ -943,6 +975,7 @@ function bindEvents(){
       var meta=navMeta(rec);
       f.elements.namedItem('aName').value=selOf(rec,F.aName);
       f.elements.namedItem('aCat').value=selOf(rec,F.aCat);
+      syncAssetFormByCat();  /* 编辑时按分类显示/隐藏净值字段，避免余额型误显示净值 */
       f.elements.namedItem('aOwner').value=selOf(rec,F.aOwner);
       f.elements.namedItem('aOrg').value=txtOf(rec,F.aOrg);
       f.elements.namedItem('aCurrency').value=selOf(rec,F.aCurrency)||'人民币';
