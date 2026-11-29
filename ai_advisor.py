@@ -1,0 +1,459 @@
+# -*- coding: utf-8 -*-
+"""AI 处置建议（本机调用大模型 API）。
+
+隐私边界：
+- 发送给模型的持仓信息一律匿名化（编号 + 分类 + 金额 + 年化 + 持有天数），
+  不含产品名称、归属人、机构、代码、备注；API key 只存本机 data/ 目录。
+- 候选产品全部来自公开披露页面（天天基金），每条带数据日期和原始链接，
+  由使用者自行到销售机构核实。模型只能从候选清单里挑，不得编造产品。
+
+对外接口：
+- public_config() / save_config()：配置读写（密钥脱敏回传）
+- advise(payload)：生成建议，返回 dict（含 candidates / ai / error）
+"""
+import os
+import re
+import json
+import html
+import time
+import datetime
+import urllib.request
+import urllib.parse
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+CONFIG_PATH = os.path.join(DATA_DIR, "ai_config.json")
+
+DEFAULT_MODEL = "deepseek-chat"
+DEFAULT_ENDPOINT = "https://api.deepseek.com/chat/completions"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+MONEY_URL = "https://fund.eastmoney.com/HBJJ_pjsyl.html"
+BOND_API = "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNRank"
+FUND_PAGE = "https://fund.eastmoney.com/%s.html"
+CACHE_TTL = 3600          # 候选产品缓存 1 小时，避免频繁请求公开页面
+HTTP_TIMEOUT = 20
+LLM_TIMEOUT = 90
+
+_CACHE = {"at": 0.0, "items": [], "errors": []}
+
+
+# ---------------------------------------------------------------- 配置
+def load_config():
+    cfg = {"api_key": "", "model": DEFAULT_MODEL, "endpoint": DEFAULT_ENDPOINT}
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            obj = json.load(f)
+        for k in cfg:
+            if obj.get(k):
+                cfg[k] = str(obj[k]).strip()
+    except (OSError, ValueError, TypeError):
+        pass
+    # 环境变量优先级更高，便于不把密钥写进文件
+    env = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    if env:
+        cfg["api_key"] = env
+    return cfg
+
+
+def public_config():
+    cfg = load_config()
+    key = cfg["api_key"]
+    masked = (key[:4] + "*" * max(0, len(key) - 8) + key[-4:]) if len(key) > 10 else ("*" * len(key))
+    return {"configured": bool(key), "model": cfg["model"], "endpoint": cfg["endpoint"], "maskedKey": masked}
+
+
+def save_config(api_key=None, model="", endpoint=""):
+    """api_key=None 表示不改动密钥；空字符串表示清除；'****' 视为未修改。"""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    cfg = load_config()
+    model = str(model or "").strip() or DEFAULT_MODEL
+    endpoint = str(endpoint or "").strip() or DEFAULT_ENDPOINT
+    if api_key is not None:
+        key = str(api_key).strip()
+        if key and set(key) != {"*"}:
+            cfg["api_key"] = key
+        elif key == "":
+            cfg["api_key"] = ""
+    cfg["model"] = model
+    cfg["endpoint"] = endpoint
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    try:
+        os.chmod(CONFIG_PATH, 0o600)
+    except OSError:
+        pass
+    return public_config()
+
+
+# ---------------------------------------------------------------- 抓候选产品
+def _get(url, encoding="utf-8", headers=None):
+    h = {"User-Agent": UA, "Accept": "*/*"}
+    h.update(headers or {})
+    req = urllib.request.Request(url, headers=h, method="GET")
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        return resp.read().decode(encoding, "ignore")
+
+
+def _text(cell):
+    """表格单元格可能带 <span>/<a> 标签，先还原成纯文本再解析。"""
+    return html.unescape(re.sub(r"<[^>]+>", "", str(cell or ""))).strip()
+
+
+def _num(v):
+    try:
+        s = _text(v).replace("%", "").replace(",", "").strip()
+        return float(s) if s not in ("", "--", "-") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _recent(date_str, days=12):
+    if not date_str or len(date_str) < 10:
+        return False
+    try:
+        d = datetime.datetime.strptime(date_str[:10], "%Y-%m-%d")
+    except ValueError:
+        return False
+    return 0 <= (datetime.datetime.now() - d).days <= days
+
+
+def fetch_money_funds():
+    """货币基金：天天基金公开每日收益表，取 7 日年化较高者。"""
+    raw = _get(MONEY_URL, encoding="gbk")
+    m = re.search(r"数据日期\s*<br\s*/?>\s*(\d{4}-\d{2}-\d{2})", raw, re.I)
+    data_date = m.group(1) if m else datetime.date.today().isoformat()
+    out = []
+    for code, row in re.findall(r'<tr[^>]*id="tr(\d{6})"[^>]*>(.*?)</tr>', raw, re.S | re.I):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S | re.I)
+        if len(cells) < 13:
+            continue
+        name_m = re.search(r'<a[^>]*href="[^"]*?/%s\.html"[^>]*>(.*?)</a>' % code, row, re.S | re.I)
+        name = html.unescape(re.sub(r"<[^>]+>", "", name_m.group(1))).strip() if name_m else ""
+        if not name:
+            continue
+        y7 = _num(cells[6])
+        setup = _text(cells[12])
+        # 万份收益、7日年化都要有；年化异常高（>5%）或成立不足 90 天的不推荐
+        if y7 is None or not (0 < y7 <= 5):
+            continue
+        if _num(cells[5]) is None:
+            continue
+        try:
+            if setup and (datetime.date.fromisoformat(data_date) - datetime.date.fromisoformat(setup)).days < 90:
+                continue
+        except ValueError:
+            pass
+        out.append({
+            "code": code, "name": name, "type": "货币基金（非存款，7日年化为滚动短窗数据）",
+            "yield": round(y7, 4), "yieldLabel": "7日年化 %.4f%%" % y7,
+            "date": data_date, "source": FUND_PAGE % code, "sourceName": "天天基金·货币基金每日收益",
+        })
+    out.sort(key=lambda x: -x["yield"])
+    return out[:10], data_date
+
+
+def fetch_bond_funds():
+    """债券基金：天天基金公开排行接口，取近一年收益合理、规模不过低者。"""
+    qs = urllib.parse.urlencode({
+        "FundType": "31", "SortColumn": "SYL_1N", "Sort": "desc",
+        "pageIndex": "1", "pageSize": "30", "plat": "Android",
+        "appType": "ttjj", "product": "EFund", "Version": "1",
+        "deviceid": "finance-ledger-local",
+    })
+    obj = json.loads(_get(BOND_API + "?" + qs, headers={"Referer": "https://fund.eastmoney.com/"}))
+    out = []
+    for x in (obj.get("Datas") or []):
+        code = str(x.get("FCODE") or "")
+        name = str(x.get("SHORTNAME") or "").strip()
+        date = str(x.get("FSRQ") or "")
+        y1 = _num(x.get("SYL_1N"))
+        scale = _num(x.get("ENDNAV")) or 0
+        if not code or not name or not _recent(date):
+            continue
+        if y1 is None or not (0 < y1 < 15):        # 债券基金近一年 >15% 极可能是数据异常
+            continue
+        if "可转债" in name or scale < 2e8:
+            continue
+        out.append({
+            "code": code, "name": name, "type": "债券基金（风险高于货币基金，部分含转债/股票仓位，需核实风险等级）",
+            "yield": round(y1, 2), "yieldLabel": "近1年 %.2f%%" % y1,
+            "date": date, "scale": scale,
+            "source": FUND_PAGE % code, "sourceName": "天天基金·债券基金排行",
+        })
+    out.sort(key=lambda x: -x["yield"])
+    return out[:8]
+
+
+def candidates(force=False):
+    """带 1 小时缓存的候选池；单个来源失败不影响另一个。"""
+    now = time.time()
+    if not force and _CACHE["at"] and now - _CACHE["at"] < CACHE_TTL and _CACHE["items"]:
+        return _CACHE["items"], _CACHE["errors"], _CACHE["at"]
+    items, errors = [], []
+    for fn in (fetch_money_funds, fetch_bond_funds):
+        try:
+            res = fn()
+            rows = res[0] if isinstance(res, tuple) else res   # 货币源额外返回数据日期
+            items.extend(rows)
+        except Exception as e:
+            errors.append("%s：%s（%s）" % (fn.__name__, type(e).__name__, e))
+    if not items:
+        return [], errors, now
+    _CACHE.update({"at": now, "items": items, "errors": errors})
+    return items, errors, now
+
+
+# ---------------------------------------------------------------- 模型调用
+def _clean_json(text):
+    s = (text or "").strip()
+    s = re.sub(r"^```(?:json)?\s*", "", s)
+    s = re.sub(r"\s*```$", "", s)
+    first, last = s.find("{"), s.rfind("}")
+    if first >= 0 and last > first:
+        s = s[first:last + 1]
+    return s
+
+
+def _repair_json(text):
+    """修复模型常见的 JSON 小错误：字符串里未转义的英文引号/控制字符、末尾多余逗号。"""
+    s = _clean_json(text)
+    out, in_str, esc = [], False, False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if in_str:
+            if esc:
+                out.append(ch); esc = False; i += 1; continue
+            if ch == "\\":
+                out.append(ch); esc = True; i += 1; continue
+            if ch == '"':
+                k = i + 1
+                while k < len(s) and s[k] in " \t\r\n":
+                    k += 1
+                # 后面是 JSON 结构符才认为是字符串结束，否则是值里面的引号
+                if k < len(s) and s[k] in ',:}]':
+                    in_str = False; out.append('"')
+                else:
+                    out.append('\\"')
+                i += 1; continue
+            if ch in "\r\n\t":
+                out.append("\\n" if ch == "\n" else "\\t" if ch == "\t" else "")
+            else:
+                out.append(ch)
+            i += 1; continue
+        if ch == '"':
+            in_str = True; out.append(ch)
+        elif ch in "\r\n\t":
+            out.append(" ")
+        else:
+            out.append(ch)
+        i += 1
+    return re.sub(r",\s*([}\]])", r"\1", "".join(out))
+
+
+def _parse_model(text):
+    """先严格解析，失败后用修复版再试，仍失败才报错。"""
+    last = None
+    for candidate in (_clean_json(text), _repair_json(text)):
+        try:
+            return json.loads(candidate)
+        except Exception as e:
+            last = e
+    raise ValueError("模型返回内容不是合法 JSON（%s）" % last)
+
+
+def _save_bad_response(text):
+    """解析失败时留一份原始返回在本机，便于定位模型输出问题（只含匿名内容）。"""
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(os.path.join(DATA_DIR, "ai_last_response.txt"), "w", encoding="utf-8") as f:
+            f.write((text or "")[:20000])
+    except OSError:
+        pass
+
+
+def _local_ai(holdings, items):
+    """模型反复返回坏格式时的本机兜底：结构化规则建议 + 真实候选产品，不假装是 AI 写的。"""
+    idle = [h for h in holdings if h["category"] == "活期"]
+    idle_sum = sum(h["amountCny"] for h in idle)
+    low = [h for h in holdings if h["annualPct"] is not None and 0 <= h["annualPct"] < 0.015]
+    due = [h for h in holdings if h["dueInDays"] is not None and 0 <= h["dueInDays"] <= 30]
+    findings = []
+    if idle_sum:
+        findings.append("活期约 ¥%.2f，按持有期看收益偏低，可先留出应急额度再考虑闲置部分。" % idle_sum)
+    if low:
+        findings.append("有 %d 笔年化低于 1.5%%，编号：%s。" % (len(low), "、".join(x["key"] for x in low[:8])))
+    if due:
+        findings.append("有 %d 笔 30 天内到期，续作前建议重新比较（编号：%s）。" %
+                        (len(due), "、".join(x["key"] for x in due[:8])))
+    pool = due[:2] + low[:3] + idle[:1]
+    seen, actions = set(), []
+    for h in pool:
+        if h["key"] in seen:
+            continue
+        seen.add(h["key"])
+        if h["category"] == "活期":
+            action = "留出应急金后，分批比较现金管理类产品"
+        elif h["dueInDays"] is not None and 0 <= h["dueInDays"] <= 30:
+            action = "到期前核实续作条款，先比较同类与公开候选产品"
+        else:
+            action = "核对费后收益，必要时用候选清单做同类比较"
+        actions.append({"key": h["key"], "action": action,
+                        "reason": "金额 ¥%.2f，年化 %s，距到期 %s 天" %
+                                  (h["amountCny"],
+                                   ("%.2f%%" % (h["annualPct"] * 100)) if h["annualPct"] is not None else "未填",
+                                   h["dueInDays"] if h["dueInDays"] is not None else "未填"),
+                        "priority": 1 if h["dueInDays"] is not None and 0 <= h["dueInDays"] <= 30 else 2})
+    return {
+        "summary": "模型返回格式异常，以下为本机规则给出的检查方向（可稍后重试获得完整分析）。",
+        "findings": findings[:4] or ["持仓信息不足，建议先补齐购买日和年化数据。"],
+        "actions": actions[:6],
+        "alternatives": [{"code": x["code"], "why": "公开候选清单中收益较高，请核实风险等级、起购门槛和到账时间"}
+                         for x in items[:3]],
+        "risks": ["候选收益率为公开页面历史数据，不代表未来，也不保本。",
+                  "兜底建议未考虑你的风险偏好和应急金需求，请自行判断。"],
+    }
+
+
+def _call_llm(payload, cfg):
+    system = (
+        "你是谨慎的家庭理财顾问，服务于使用者本人的本地台账。\n"
+        "严格规则：1) 只依据给定持仓摘要和候选产品清单分析，禁止编造清单外的产品名称、代码或收益率；"
+        "2) 候选清单里的收益率是公开页面历史数据，要提醒不代表未来收益；"
+        "3) 不承诺保本或确定收益，不给具体买入价位；"
+        "4) 金额和持仓编号是匿名化的，不要追问身份；"
+        "5) 只输出 JSON，不要 Markdown 或解释性前后缀；"
+        "6) 字符串中的英文双引号必须转义，或直接用中文引号，禁止出现未转义的 ASCII 引号。"
+    )
+    user = json.dumps({
+        "说明": "持仓已匿名化，编号用于对应使用者自己的资产；alternatives 必须从 candidates 中选取，code 必须原样返回。",
+        "持仓": payload.get("holdings", []),
+        "活期占比": payload.get("cashRatio"),
+        "候选产品": payload.get("candidates", []),
+        "输出结构": {
+            "summary": "一句话结论",
+            "findings": ["结构性问题，最多4条"],
+            "actions": [{"key": "持仓编号", "action": "处置方向", "reason": "理由", "priority": 1}],
+            "alternatives": [{"code": "候选产品代码", "why": "为什么更合适，含风险提醒"}],
+            "risks": ["必须提醒的风险，最多3条"],
+        },
+    }, ensure_ascii=False)
+    body = json.dumps({
+        "model": cfg["model"], "temperature": 0.2, "stream": False,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(cfg["endpoint"], data=body, method="POST", headers={
+        "Authorization": "Bearer " + cfg["api_key"], "Content-Type": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=LLM_TIMEOUT) as resp:
+        obj = json.loads(resp.read().decode("utf-8", "ignore"))
+    return obj["choices"][0]["message"]["content"]
+
+
+def _sanitize_ai(ai, candidates):
+    """把模型输出收敛到结构化白名单，并剔除清单外的产品（防编造）。"""
+    allowed = {x["code"]: x for x in candidates}
+    if not isinstance(ai, dict):
+        ai = {}
+
+    def lines(key, n=6):
+        v = ai.get(key) or []
+        if isinstance(v, str):
+            v = [v]
+        return [str(x).strip() for x in v if str(x).strip()][:n]
+
+    actions = []
+    for a in (ai.get("actions") or []):
+        if not isinstance(a, dict):
+            continue
+        key = str(a.get("key") or "").strip()
+        if not key:
+            continue
+        actions.append({
+            "key": key[:8], "action": str(a.get("action") or "").strip()[:200],
+            "reason": str(a.get("reason") or "").strip()[:300],
+            "priority": int(a.get("priority") or 3) if str(a.get("priority") or "3").isdigit() else 3,
+        })
+    alts = []
+    for a in (ai.get("alternatives") or []):
+        if not isinstance(a, dict):
+            continue
+        code = str(a.get("code") or "").strip()
+        hit = allowed.get(code)
+        if not hit:
+            continue     # 模型编造的候选直接丢弃
+        alts.append({"code": code, "name": hit["name"], "type": hit["type"],
+                     "yieldLabel": hit["yieldLabel"], "date": hit["date"],
+                     "source": hit["source"], "sourceName": hit["sourceName"],
+                     "why": str(a.get("why") or "").strip()[:300]})
+    return {
+        "summary": str(ai.get("summary") or "").strip()[:300],
+        "findings": lines("findings", 4),
+        "actions": sorted(actions, key=lambda x: x["priority"])[:8],
+        "alternatives": alts[:6],
+        "risks": lines("risks", 3),
+    }
+
+
+# ---------------------------------------------------------------- 主流程
+def advise(payload):
+    payload = payload or {}
+    holdings = []
+    for h in (payload.get("holdings") or [])[:60]:
+        if not isinstance(h, dict):
+            continue
+        # 只透传白名单字段，前端即使多传了名称/代码也不会送到模型
+        holdings.append({
+            "key": str(h.get("key") or "")[:8],
+            "category": str(h.get("category") or "")[:20],
+            "amountCny": round(float(h.get("amountCny") or 0), 2),
+            "annualPct": (round(float(h.get("annualPct")), 3)
+                          if h.get("annualPct") is not None else None),
+            "holdingDays": int(h.get("holdingDays") or 0),
+            "dueInDays": (int(h.get("dueInDays"))
+                          if h.get("dueInDays") is not None else None),
+        })
+    try:
+        ratio = round(float(payload.get("cashRatio") or 0), 4)
+    except (TypeError, ValueError):
+        ratio = 0.0
+
+    items, fetch_errors, at = candidates()
+    cfg = load_config()
+    safe_payload = {"holdings": holdings, "cashRatio": ratio,
+                    "candidates": [{k: x[k] for k in ("code", "name", "type", "yieldLabel", "date", "source")}
+                                   for x in items]}
+    out = {"ok": False, "ai": None, "candidates": items, "errors": [],
+           "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+           "dataAt": datetime.datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M:%S")}
+    out["errors"].extend(fetch_errors)
+    if not items:
+        out["errors"].append("公开产品数据暂时抓不到，请稍后重试")
+    if not cfg["api_key"]:
+        out["errors"].append("还没有配置大模型 API key，请在「⚙ 设置 → AI 设置」里填写")
+        return out
+    ai, last_raw = None, ""
+    for attempt in range(3):
+        try:
+            last_raw = _call_llm(safe_payload, cfg)
+        except Exception as e:
+            out["errors"].append("AI 调用失败：%s: %s（请核对密钥、模型名与额度）" % (type(e).__name__, e))
+            break
+        try:
+            ai = _parse_model(last_raw)
+            break
+        except Exception as e:
+            if attempt == 2:
+                _save_bad_response(last_raw)
+                out["fallback"] = True
+                out["errors"].append("模型连续 3 次返回格式异常（%s），已改用本机规则生成建议；原始返回已存到 data/ai_last_response.txt。" % e)
+                ai = _local_ai(holdings, items)
+    if ai is None:
+        if not out["errors"]:
+            out["errors"].append("AI 未返回可用建议，请稍后重试")
+        return out
+    out["ai"] = _sanitize_ai(ai, items)
+    out["ok"] = bool(out["ai"]["summary"] or out["ai"]["actions"] or out["ai"]["alternatives"])
+    if not out["ok"]:
+        out["errors"].append("模型返回内容为空或格式不符，请稍后重试")
+    return out

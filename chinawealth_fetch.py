@@ -8,9 +8,11 @@
 握手参数（AES 密钥、签名私钥）由公开接口 /m/n 与 /product/getInitData 自动取得，
 无需登录、无凭据。密钥/私钥按进程缓存（TTL 内复用），避免触发限频与验证码。
 
-查询需要两个标识：
-- prodRegCode：产品登记编码（Z 开头，如 Z7011825000176），登记在备注 JSON 的 regCode
-- subShareCode：份额/销售代码（如 ZYJXG0006A），即备注 JSON 的 track 或产品代码型号
+查询优先用「产品登记编码」直接查（推荐，只需一个标识）：
+- prodRegCode：产品登记编码，公募 C+13 位数字（银行资管部产品）或 Z+13 位数字（理财子公司产品），
+  共 14 位，登记在备注 JSON 的 regCode。按此码查 getProductList 可直接拿到 subShareValue/subShareDate，
+  不依赖份额码。注意部分现金管理类产品虽已登记但净值字段为空，此时无法自动抓取。
+- subShareCode：份额代码，仅作为兜底（getNetValueList 需份额码+登记码都精确匹配，很多产品没有份额码）。
 
 只写正数净值；失败返回 (None, None, None) 并可通过 last_error() 取到原因。
 """
@@ -117,12 +119,78 @@ def _call(path, params, sign=True):
     return out
 
 
+def is_valid_reg(code):
+    """产品登记编码是否合法：C/Z + 13 位数字，共 14 位（不区分大小写）。"""
+    return bool(re.match(r"^[CZ]\d{13}$", str(code or "").strip(), re.I))
+
+
+def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
+    """按产品登记编码查询净值（推荐路径，只需一个标识，不依赖份额码）。
+
+    用 getProductList 以 prodRegCode 精确查询，直接返回 subShareValue/subShareDate。
+    公募产品登记码 C+13 位（银行资管部）或 Z+13 位（理财子公司）均可。
+    返回 (净值float, 日期str, 币种str)；失败返回 (None, None, None)。
+    """
+    _SESSION["err"] = ""
+    reg = str(prod_reg_code or "").strip()
+    if not is_valid_reg(reg):
+        _SESSION["err"] = "产品登记编码格式不对（应为 C 或 Z 开头 + 13 位数字）"
+        return None, None, None
+    params = {"prodRegCode": reg, "pageNum": 1, "pageSize": 10}
+    last = ""
+    for attempt in range(retries + 1):
+        try:
+            out = _call("/product/getProductList", params)
+            if out.get("code") != 200:
+                last = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+            else:
+                data = out.get("data") or {}
+                lst = data.get("list") or []
+                # 精确匹配登记码，避免同名产品串味
+                hit = None
+                for r in lst:
+                    if str(r.get("prodRegCode", "")).strip().upper() == reg.upper():
+                        hit = r
+                        break
+                if not hit:
+                    last = "未查到该登记编码对应的产品"
+                else:
+                    nv = hit.get("subShareValue")
+                    try:
+                        val = float(nv) if nv not in (None, "") else None
+                    except (TypeError, ValueError):
+                        val = None
+                    if val is None or val <= 0:
+                        last = "该产品暂未披露净值（现金管理类等产品常见）"
+                    else:
+                        return (val, hit.get("subShareDate") or "",
+                                hit.get("currency") or "人民币")
+        except Exception as e:
+            last = "%s: %s" % (type(e).__name__, e)
+            _SESSION.update({"key": None, "priv": None})
+        if attempt < retries:
+            time.sleep(CALL_GAP * (attempt + 1))
+    _SESSION["err"] = last
+    return None, None, None
+
+
 def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
     """返回 (净值float, 日期str, 币种str)；失败返回 (None, None, None)。
 
+    优先按登记编码查（fetch_nav_by_reg，不依赖份额码）；失败再用份额码+登记码兜底。
     sub_share_code：份额/销售代码；prod_reg_code：产品登记编码。
     """
     _SESSION["err"] = ""
+    # 1) 优先按登记编码直接查（最稳，只需一个标识）
+    if is_valid_reg(prod_reg_code):
+        nv, d, cur = fetch_nav_by_reg(prod_reg_code, retries=retries)
+        if nv is not None:
+            return nv, d, cur
+        # 登记码已确认匹配到产品、只是净值没披露，兜底接口也拿不到，
+        # 直接保留准确原因，避免多撞一次接口、把原因覆盖成"净值无效"。
+        if "暂未披露净值" in _SESSION.get("err", ""):
+            return None, None, None
+    # 2) 兜底：份额码 + 登记码走净值接口
     if not sub_share_code or not prod_reg_code:
         _SESSION["err"] = "缺少份额代码或产品登记编码"
         return None, None, None

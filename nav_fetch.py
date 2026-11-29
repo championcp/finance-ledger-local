@@ -93,7 +93,7 @@ def fetch_for(rec, code, meta):
         return nv, d, cur, ("" if nv is not None else hsbc_fund_fetch.last_error())
     if src == "浙银等其他银行理财":
         if not reg_code:
-            return None, None, None, "浙银等其他银行理财缺少产品登记编码（Z 开头）"
+            return None, None, None, "浙银等其他银行理财缺少产品登记编码（C 或 Z 开头）"
         try:
             import chinawealth_fetch
         except Exception as e:
@@ -104,9 +104,9 @@ def fetch_for(rec, code, meta):
         nv, d, cur = fetch_nav(code)
         return nv, d, cur, ("" if nv is not None else "中银理财官网未查到该产品净值")
 
-    # 2) 兼容旧数据（无 src）：仅 Z 开头的登记编码才走中国理财网。
-    #    误填成销售代码/份额代码（非 Z 开头）时回退中银官网，避免刷新失败。
-    if reg_code and reg_code.upper().startswith("Z"):
+    # 2) 兼容旧数据（无 src）：C/Z 开头的合法登记编码走中国理财网。
+    #    误填成销售代码/份额代码（非 C/Z 开头）时回退中银官网，避免刷新失败。
+    if reg_code and reg_code.upper().startswith(("Z", "C")):
         try:
             import chinawealth_fetch
         except Exception as e:
@@ -153,6 +153,11 @@ def run(verbose=True):
     results = []
     for rec in assets:
         name = rec.get("名称", "")
+        status = str(rec.get("状态", "") or "").strip()
+        if status in ("已结清", "已赎回"):
+            results.append({"name": name, "status": "skip",
+                            "msg": "历史期次（%s）已归档，跳过净值刷新" % status})
+            continue
         cat = str(rec.get("分类", "") or "").strip()
         if cat not in NAV_CATS:
             results.append({"name": name, "status": "skip",
@@ -161,6 +166,19 @@ def run(verbose=True):
         code = track_code(rec, alias)
         meta = parse_meta(rec.get("备注", ""))
         share = meta.get("share", "")
+        # 手工维护净值模式：其他银行理财且无有效登记编码（C/Z + 13 位数字）→ 不自动抓取、不计失败。
+        # 这类产品净值由用户在「改」里按银行 App 填，市值=份额×净值，保存时已算好。
+        src = str(meta.get("src", "") or "").strip()
+        reg = str(meta.get("regCode", "") or "").strip()
+        try:
+            import chinawealth_fetch as _cw
+            has_reg = _cw.is_valid_reg(reg)
+        except Exception:
+            has_reg = reg.upper().startswith(("Z", "C"))
+        if src == "浙银等其他银行理财" and not has_reg:
+            results.append({"name": name, "status": "skip",
+                            "msg": "其他银行理财手工维护净值，跳过自动抓取"})
+            continue
         if not code:
             results.append({"name": name, "status": "skip", "msg": "未登记净值代码"})
             continue

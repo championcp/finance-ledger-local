@@ -79,22 +79,10 @@ def ensure_service():
 
 
 def sync_once():
-    """启动时同步一次数据：抓净值 → 刷汇率 → 备份。返回摘要字典。"""
-    summary = {"nav": None, "rate": None, "backup": None}
-    try:
-        import nav_fetch
-        summary["nav"] = nav_fetch.run(verbose=False)
-        ok = sum(1 for r in (summary["nav"] or []) if r.get("status") == "ok")
-        _log("净值同步完成：成功 %d / 共 %d 条" % (ok, len(summary["nav"] or [])))
-    except Exception as e:
-        _log("净值同步失败：%s" % e)
-    try:
-        import rate_fetch
-        summary["rate"] = rate_fetch.run(verbose=False)
-        _log("汇率同步完成：%s（%s）" %
-             (summary["rate"]["source"], summary["rate"]["time"] or "无牌价时间"))
-    except Exception as e:
-        _log("汇率同步失败：%s" % e)
+    """启动时备份一次数据。
+    净值/汇率的自动抓取已统一交给页面「打开即同步」与「立即同步」按钮
+    （后端 /api/sync-all，带 10 秒新鲜度缓存防重复），桌面端不再重复抓取。"""
+    summary = {"backup": None}
     try:
         import backup as backup_mod
         summary["backup"] = backup_mod.run(verbose=False)

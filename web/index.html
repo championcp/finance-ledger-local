@@ -14,7 +14,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.5;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-.wrap{max-width:1080px;margin:0 auto;padding:16px}
+.wrap{max-width:1840px;margin:0 auto;padding:16px 20px}
 .appbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff}
 .appbar h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.5px}
 .appbar .sync{font-size:12px;opacity:.92;display:flex;align-items:center;gap:6px}
@@ -27,6 +27,25 @@ body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSys
 .stat .val.asset{color:var(--up)}
 .stat .val.debt{color:var(--down)}
 .stat .val.net{color:var(--brand)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs .tab{padding:6px 14px;border-radius:20px;border:1px solid var(--line);background:#fff;color:var(--sub);font-size:13px;cursor:pointer;font-weight:600;min-height:34px}
+.tabs .tab:hover{border-color:var(--brand);color:var(--brand)}
+.tabs .tab.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.stat.hist{opacity:.55}
+.gain-cards{grid-template-columns:repeat(4,1fr)}
+.gain-cards .stat .val{font-size:21px}
+.gain-note{font-size:12px;color:var(--sub);margin-top:10px;line-height:1.7}
+.gain-table td.num,.gain-table th.num{text-align:right}
+.hist-tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:#f1f5f9;color:#64748b;margin-left:6px}
+.set-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.owner-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:#fafbfc}
+.owner-row b{font-weight:600}
+.owner-row .mini-del{border:0;background:#fee4e2;color:var(--up);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.owner-row .mini-edit{border:0;background:#e8f0fe;color:var(--brand);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+.owner-add{display:flex;gap:8px;margin-top:10px}
+.owner-add input{flex:1}
+.set-section{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+.set-section:first-child{border-top:0;margin-top:0;padding-top:0}
 .cur{display:inline-block;padding:2px 7px;border-radius:6px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:600}
 .cur.foreign{background:#fef3c7;color:#b45309}
 .section-title{font-size:16px;font-weight:700;margin:20px 2px 10px;display:flex;align-items:center;gap:8px}
@@ -69,6 +88,21 @@ tr.rowclick.open{background:#eef4ff}
 .detail h4{margin:14px 0 8px;font-size:13px;color:var(--brand-d)}
 .detail table{font-size:12px;background:#fff;border-radius:8px;overflow:hidden}
 .detail th{position:static}
+.sync-sec{margin:14px 0 0}
+.sync-sec h4{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+.sync-sec h4 .cnt{font-size:12px;font-weight:600;color:#fff;border-radius:10px;padding:1px 8px}
+.sync-sec.ok h4{color:var(--down)} .sync-sec.ok h4 .cnt{background:var(--down)}
+.sync-sec.fail h4{color:var(--up)} .sync-sec.fail h4 .cnt{background:var(--up)}
+.sync-sec.skip h4{color:var(--sub)} .sync-sec.skip h4 .cnt{background:#94a3b8}
+.sync-row{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:#fff;font-size:13px;line-height:1.5}
+.sync-row .nm{font-weight:600;flex:0 0 210px;word-break:break-all}
+.sync-row .info{flex:1;color:var(--sub)}
+.sync-row .info b{color:var(--ink)}
+.sync-row.fail{background:#fff5f4;border-color:#fecdca}
+.sync-row.fail .info{color:#b42318}
+.sync-row .why{display:block;margin-top:2px;font-size:12px}
+.sync-empty{padding:18px;text-align:center;color:var(--sub);font-size:13px}
+.sync-tip{background:#f0f5ff;border:1px solid #dbe4ff;border-radius:8px;padding:10px 12px;font-size:12px;color:#3538cd;line-height:1.6;margin-top:12px}
 .mask{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
 .mask.show{display:flex}
 .modal{background:#fff;border-radius:16px;padding:22px;max-width:480px;width:100%;box-shadow:0 20px 40px rgba(0,0,0,.2);max-height:90vh;overflow:auto}
@@ -83,6 +117,7 @@ tr.rowclick.open{background:#eef4ff}
 .toast.err{background:#b42318}
 @media(max-width:768px){
   .cards{grid-template-columns:1fr}
+  .gain-cards{grid-template-columns:1fr 1fr}
   .panel{grid-template-columns:1fr}
   .form-grid{grid-template-columns:1fr 1fr}
   .stat .val{font-size:21px}
@@ -97,6 +132,7 @@ tr.rowclick.open{background:#eef4ff}
   <div class="sync"><span class="dot" id="syncDot"></span><span id="syncText">连接中…</span></div>
 </div>
 <div class="wrap">
+  <div class="tabs" id="ownerTabs"></div>
   <div class="grid cards">
     <div class="card stat"><div class="lbl">总资产（折合¥）</div><div class="val asset binding" id="statAsset">¥0</div></div>
     <div class="card stat"><div class="lbl">总负债（折合¥）</div><div class="val debt binding" id="statDebt">¥0</div></div>
@@ -119,10 +155,38 @@ tr.rowclick.open{background:#eef4ff}
     <div id="trendBox"><div class="empty">加载中…</div></div>
   </div>
 
+  <div class="card" style="margin-top:14px">
+    <div class="section-title" style="margin-top:0"><span class="bar"></span>资产增值 <span class="sub">买入至今 · 年化 · 按年度</span></div>
+    <div class="grid cards gain-cards">
+      <div class="card stat"><div class="lbl">累计收益（折合¥）</div><div class="val" id="gainTotal">¥0</div></div>
+      <div class="card stat"><div class="lbl">累计收益率</div><div class="val" id="gainRate">—</div></div>
+      <div class="card stat"><div class="lbl">年化收益率（估算）</div><div class="val" id="gainAnnual">—</div></div>
+      <div class="card stat"><div class="lbl">持有中浮盈 / 已结清</div><div class="val" id="gainSplit" style="font-size:16px">—</div></div>
+    </div>
+    <div class="tabs" id="gainTabs" style="margin:14px 0 10px">
+      <button class="tab on" data-gain="holding">持有至今</button>
+      <button class="tab" data-gain="buyyear">按购买年份</button>
+      <button class="tab" data-gain="cashyear">按落袋年度</button>
+    </div>
+    <div id="gainBox"><div class="empty">加载中…</div></div>
+    <div class="gain-note" id="gainNote"></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="section-title" style="margin-top:0"><span class="bar"></span>AI 处置建议 <span class="sub">闲置资金 · 收益不佳 · 更好的去处</span></div>
+    <div class="hint" style="margin-bottom:10px">点按钮才会分析，不会自动上传。发出的持仓信息已匿名化（只有分类、金额、年化、持有期），不含产品名称、归属人和机构；候选产品来自公开披露页面，请到销售机构自行核实。</div>
+    <div class="toolbar" style="margin-bottom:10px">
+      <button class="btn primary" id="aiAdviceBtn">✦ 生成建议</button>
+      <span class="hint" id="aiMeta"></span>
+    </div>
+    <div id="aiLocalBox"></div>
+    <div id="aiResultBox"><div class="empty">还没有生成建议。点上面按钮开始分析。</div></div>
+  </div>
+
   <div class="card advice binding" style="margin-top:14px">
     <h3>理财结构体检（自动）</h3>
     <div id="adviceBox">加载中…</div>
-    <div class="hint">基于结构规则的提示，不构成具体投资建议。想要更深入的分析，把这份数据告诉你的 AI 助手即可。</div>
+    <div class="hint">随同步 / 登记数据自动重算，切换归属人页签也会更新。基于结构规则的提示，不构成具体投资建议。想要更深入的分析，把这份数据告诉你的 AI 助手即可。</div>
   </div>
 
   <!-- 唯一登记入口 -->
@@ -139,15 +203,16 @@ tr.rowclick.open{background:#eef4ff}
   <div class="card">
     <div class="toolbar">
       <button class="btn primary" id="addAssetBtn"><span class="ic">＋</span>新增一笔</button>
-      <button class="btn ghost" id="refreshNavBtn">⟳ 刷新净值</button>
+      <button class="btn ghost" id="refreshNavBtn" title="重新抓取所有产品的净值和最新汇率">⟳ 立即同步</button>
+      <button class="btn ghost" id="syncDetailBtn" title="查看每条产品最近一次同步的结果和原因">结果</button>
       <button class="btn ghost" id="exportBtn">↓ 导出 Excel</button>
-      <button class="btn ghost" id="rateBtn">汇率设置</button>
+      <button class="btn ghost" id="settingsBtn">⚙ 设置</button>
       <button class="btn ghost" id="clearDemoBtn">清空示例</button>
       <span class="hint" style="margin-left:auto">负债请填剩余本金（正数）</span>
     </div>
     <form id="assetForm" class="form-grid" style="display:none;margin-bottom:14px;padding:14px;background:#fafbfc;border-radius:10px"></form>
     <div class="scroll"><table id="assetTable"><thead><tr>
-      <th>名称 / 产品</th><th>分类</th><th>币种</th><th>购买日</th><th class="num">投入本金</th><th class="num">份额</th><th class="num">最新净值</th><th class="num">当前金额</th><th class="num">折合¥</th><th class="num" title="收益 = 当前金额 + 已卖出/已落袋 − 投入本金 − 追加投入">收益(¥) ⓘ</th><th>到期日</th><th>操作</th>
+      <th>名称 / 产品</th><th>分类</th><th class="num">投入本金</th><th class="num">份额</th><th class="num">最新净值</th><th class="num">当前金额</th><th class="num" title="收益 = 当前金额 + 已卖出/已落袋 − 投入本金 − 追加投入">收益(¥) ⓘ</th><th>到期日</th><th>操作</th>
     </tr></thead><tbody></tbody></table></div>
   </div>
 
@@ -164,7 +229,7 @@ tr.rowclick.open{background:#eef4ff}
 <div class="mask" id="txnMask">
   <div class="modal">
     <h3>记一笔 · <span id="txnAssetName"></span></h3>
-    <div class="hint" style="margin-bottom:12px">只记一笔流水并留痕，不改动份额和市值。卖出/利息等已落袋的钱会自动计入收益；份额与市值请在「改」里按银行 App 最新值更新。</div>
+    <div class="hint" style="margin-bottom:12px">交易日默认为当天，可改成真实交易日期（晚登记也不怕）。「普通记账」只记流水；「续期 / 赎回买新 / 赎回买回」会按交易日自动归档旧一期、新开一期并各算收益。</div>
     <form id="txnForm" class="form-grid"></form>
     <div class="acts">
       <button class="btn ghost" id="txnCancel">取消</button>
@@ -174,7 +239,7 @@ tr.rowclick.open{background:#eef4ff}
 </div>
 
 <!-- 确认弹窗 -->
-<div class="mask" id="confirmMask">
+<div class="mask" id="confirmMask" style="z-index:60">
   <div class="modal">
     <h3 id="confirmTitle">确认操作</h3>
     <div id="confirmMsg"></div>
@@ -185,20 +250,70 @@ tr.rowclick.open{background:#eef4ff}
   </div>
 </div>
 
-<!-- 汇率设置弹窗 -->
+<!-- 同步结果明细弹窗：逐条列出成功/失败/跳过及原因 -->
+<div class="mask" id="syncMask" style="z-index:65">
+  <div class="modal" style="max-width:760px">
+    <h3>同步结果明细 <span class="hint" id="syncAt" style="font-weight:400"></span></h3>
+    <div id="syncDetail"></div>
+    <div class="acts">
+      <button class="btn primary" id="syncDetailClose">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 归属人改名弹窗（层级高于设置弹窗） -->
+<div class="mask" id="renameMask" style="z-index:70">
+  <div class="modal">
+    <h3>修改归属人名称</h3>
+    <div class="hint" style="margin-bottom:12px">归属人 ID 不变，只改显示名称。统计页签、登记下拉、名下资产都会自动跟随新名称，历史收益不受影响。</div>
+    <div class="field"><label>新名称</label><input id="ownerNewName" type="text" maxlength="20" placeholder="输入新名称"></div>
+    <div class="acts" style="margin-top:12px">
+      <button class="btn ghost" id="renameCancel">取消</button>
+      <button class="btn primary" id="renameSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置弹窗：归属人字典 + 汇率 -->
 <div class="mask" id="rateMask">
   <div class="modal">
-    <h3>汇率设置</h3>
-    <div class="hint" style="margin-bottom:12px">用于把美元、港币资产折算成人民币统计。点「自动获取」抓取招商银行现汇买入价，也可手动修改；保存后自动更新总览与留痕。</div>
-    <form id="rateForm" class="form-grid">
-      <div class="field"><label>美元 → 人民币</label><input name="usd" type="number" step="0.0001" placeholder="点自动获取"></div>
-      <div class="field"><label>港币 → 人民币</label><input name="hkd" type="number" step="0.0001" placeholder="点自动获取"></div>
-    </form>
-    <div class="hint" id="rateMeta" style="margin:8px 0 4px"></div>
-    <div class="acts">
-      <button class="btn ghost" id="rateAuto">⟳ 自动获取最新汇率</button>
-      <button class="btn ghost" id="rateCancel">取消</button>
-      <button class="btn primary" id="rateSave">保存汇率</button>
+    <h3>⚙ 设置</h3>
+    <div class="set-section">
+      <div style="font-weight:700;margin-bottom:4px">归属人</div>
+      <div class="hint" style="margin:0 0 10px">自定义归属人，用于顶部统计页签和登记时的下拉选择。已被资产使用的归属人不能删除。</div>
+      <div id="ownerList"></div>
+      <div class="owner-add">
+        <input id="ownerNew" type="text" placeholder="输入新归属人，如：子女教育金" maxlength="20">
+        <button class="btn primary mini" id="ownerAddBtn">添加</button>
+      </div>
+    </div>
+    <div class="set-section">
+      <div style="font-weight:700;margin-bottom:4px">汇率设置</div>
+      <div class="hint" style="margin-bottom:10px">把美元、港币资产折算成人民币统计。点「自动获取」抓取招行现汇买入价，也可手动修改。</div>
+      <form id="rateForm" class="form-grid">
+        <div class="field"><label>美元 → 人民币</label><input name="usd" type="number" step="0.0001" placeholder="点自动获取"></div>
+        <div class="field"><label>港币 → 人民币</label><input name="hkd" type="number" step="0.0001" placeholder="点自动获取"></div>
+      </form>
+      <div class="hint" id="rateMeta" style="margin:8px 0 4px"></div>
+      <div class="acts" style="margin-top:10px">
+        <button class="btn ghost" id="rateAuto">⟳ 自动获取最新汇率</button>
+        <button class="btn primary" id="rateSave">保存汇率</button>
+        <button class="btn ghost" id="rateCancel">关闭</button>
+      </div>
+    </div>
+    <div class="set-section">
+      <div style="font-weight:700;margin-bottom:4px">AI 设置</div>
+      <div class="hint" style="margin-bottom:10px">密钥只保存在本机 <code>data/ai_config.json</code>（权限 600），不进代码库、不上传台账服务。调用模型时只发送匿名化摘要。留空表示不修改已保存的密钥。</div>
+      <div class="form-grid">
+        <div class="field"><label>API Key</label><input id="aiApiKey" type="password" autocomplete="off" placeholder="留空则不修改"></div>
+        <div class="field"><label>模型</label><input id="aiModel" type="text" placeholder="deepseek-chat"></div>
+        <div class="field"><label>接口地址（可选）</label><input id="aiEndpoint" type="text" placeholder="https://api.deepseek.com/chat/completions"></div>
+      </div>
+      <div class="hint" id="aiConfigMeta" style="margin:8px 0 4px"></div>
+      <div class="acts" style="margin-top:10px">
+        <button class="btn primary" id="aiConfigSave">保存 AI 设置</button>
+        <button class="btn ghost" id="aiConfigClear">清除密钥</button>
+      </div>
     </div>
   </div>
 </div>
@@ -227,7 +342,11 @@ tr.rowclick.open{background:#eef4ff}
       setInterval(tick,4000);
     },
     refreshNav:function(){ return post('/refresh-nav',{}); },
-    refreshRate:function(){ return post('/refresh-rate',{}); }
+    refreshRate:function(){ return post('/refresh-rate',{}); },
+    syncAll:function(opt){ return post('/sync-all',{force:!!(opt&&opt.force)}); },
+    aiConfig:function(){ return fetch(API+'/ai/config').then(function(r){return r.json();}); },
+    aiSaveConfig:function(body){ return post('/ai/config',body); },
+    aiAdvice:function(body){ return post('/ai/advice',body); }
   };
 })();
 </script>
@@ -239,17 +358,20 @@ var DB_TXN      = '470rjrUP5bjKVeFfzTH0qU';
 var DB_SNAPSHOT = 'Epene6sRljkIPqp7deopV8';
 var DB_AUDIT    = 'hpr7iAwVjW4B1yUKR4Iym9';
 var DB_RATE     = 'L2XpEYpZb71srUm0Jt3fXN';
+var DB_OWNERS   = 'oWnErSd1cT00000000000001';
 var DATABASE_ID = DB_ASSETS;
 
 var F = {
   aName:'名称', aCode:'产品代码型号', aCat:'分类', aOwner:'归属人', aOrg:'机构',
   aPrincipal:'投入本金', aMarket:'当前市值余额', aUpdate:'更新日期', aDue:'到期日',
   aStatus:'状态', aNote:'备注', aBuyDate:'购买日', aCurrency:'货币种类',
-  tDate:'日期', tType:'类型', tAsset:'关联资产', tAmount:'金额', tNote:'备注',
+  tDate:'交易日', tType:'类型', tAsset:'关联资产', tAmount:'金额', tNote:'备注',
+  tAction:'到期动作', tPrevId:'上一期ID', tNewId:'新一期ID', tPeriod:'期次ID',
   sDate:'日期', sAsset:'资产名称', sValue:'市值', sNote:'备注', sCurrency:'货币种类',
   uTime:'时间', uTarget:'操作对象', uAction:'动作', uDetail:'变更详情', uWho:'操作人',
   rCurrency:'币种', rRate:'兑人民币汇率', rUpdate:'更新日期',
-  rSource:'数据来源', rQuoteTime:'牌价时间'
+  rSource:'数据来源', rQuoteTime:'牌价时间',
+  oName:'归属人', oId:'归属人ID'
 };
 
 var LIAB_CATS = ['房贷','车贷','信用卡欠款'];
@@ -257,8 +379,10 @@ var CATS = ['活期','定期存款','大额存单','银行理财','货币基金'
 /* 只有净值型产品才需要「净值代码/份额/净值」；存款、存单、房产、负债等余额固定，直接填当前金额 */
 var NAV_CATS = ['银行理财','货币基金','债券基金','股票基金','指数基金','股票','债券','保险理财'];
 function isNavCat(cat){ return NAV_CATS.indexOf(cat)>=0; }
-var OWNERS = ['本人','配偶','家庭共用'];
-var STATUSES = ['持有中','已到期','已赎回'];
+var DEFAULT_OWNERS = ['本人','配偶','家庭共用'];   /* 字典为空时的兜底名称 */
+/* 记一笔里的到期动作：续期 / 赎回买新 / 赎回买回，均按交易日驱动 */
+var MATURE_ACTIONS = ['续期','赎回买新','赎回买回'];
+var STATUSES = ['持有中','已到期','已赎回','已结清'];
 var CURRENCIES = ['人民币','美元','港币'];
 var CUR_SYM = {'人民币':'¥', '美元':'$', '港币':'HK$'};
 var TXN_DIR = {'利息':1,'分红':1,'存入':1,'转入':1,'买入':1,'卖出':-1,'取出':-1,'转出':-1,'费用':-1};
@@ -267,19 +391,26 @@ var TXN_DIR = {'利息':1,'分红':1,'存入':1,'转入':1,'买入':1,'卖出':-
    买入/存入/转入/费用 = 追加投入（加进成本）。 */
 var TXN_CASH_IN  = {'卖出':1,'取出':1,'转出':1,'利息':1,'分红':1};
 var TXN_CASH_OUT = {'买入':1,'存入':1,'转入':1,'费用':1};
-function cashSum(assetName, typeMap){
+/* 流水按期次归属：一条资产记录 = 一期。优先用 tPeriod(=record_id) 精确匹配；
+   旧数据没有 tPeriod 时回退按资产名匹配（兼容历史流水）。 */
+function cashSum(assetName, typeMap, periodId){
   return STORE.txn.filter(function(r){
-    return txtOf(r,F.tAsset)===assetName && typeMap[selOf(r,F.tType)];
+    var tp=txtOf(r,F.tPeriod);
+    var match = periodId
+      ? (tp ? tp===periodId : txtOf(r,F.tAsset)===assetName)  /* 本期流水带期次ID；旧流水无ID按名字归入 */
+      : (txtOf(r,F.tAsset)===assetName);
+    return match && typeMap[selOf(r,F.tType)];
   }).reduce(function(s,r){ return s+num(r[F.tAmount]); },0);
 }
-function cashIn(assetName){ return cashSum(assetName, TXN_CASH_IN); }
-function cashOut(assetName){ return cashSum(assetName, TXN_CASH_OUT); }
+function cashIn(assetName, periodId){ return cashSum(assetName, TXN_CASH_IN, periodId); }
+function cashOut(assetName, periodId){ return cashSum(assetName, TXN_CASH_OUT, periodId); }
 
 var db = null;
-var STORE = { assets:[], txn:[], snapshot:[], audit:[], rate:[] };
+var STORE = { assets:[], txn:[], snapshot:[], audit:[], rate:[], owners:[] };
 var DEFAULT_RATE = {'美元':7.25, '港币':0.93};
 var OPERATOR = '本人';
 var EXPANDED = null;
+var CUR_OWNER = '汇总';   /* 摘要统计当前页签：汇总 或 某个归属人 */
 
 /* 工具 */
 function rid(r){ return r ? (r._id || r.record_id || '') : ''; }
@@ -368,8 +499,43 @@ function loadAll(){
   if(!db) return Promise.resolve();
   return Promise.all([
     queryAll(DB_ASSETS), queryAll(DB_TXN), queryAll(DB_SNAPSHOT),
-    queryAll(DB_AUDIT), queryAll(DB_RATE)
-  ]).then(function(rs){ STORE.assets=rs[0]; STORE.txn=rs[1]; STORE.snapshot=rs[2]; STORE.audit=rs[3]; STORE.rate=rs[4]; });
+    queryAll(DB_AUDIT), queryAll(DB_RATE), queryAll(DB_OWNERS)
+  ]).then(function(rs){
+    STORE.assets=rs[0]; STORE.txn=rs[1]; STORE.snapshot=rs[2]; STORE.audit=rs[3]; STORE.rate=rs[4]; STORE.owners=rs[5];
+    /* 当前页签(ID)若已不存在则回到汇总 */
+    if(CUR_OWNER!=='汇总' && !ownerById(CUR_OWNER)) CUR_OWNER='汇总';
+  });
+}
+/* ===== 归属人 ID 模型 =====
+   字典记录用稳定 record_id 作 ID（并存 oId 字段）；资产「归属人」字段存 ID。
+   兼容历史：旧资产存的是名称字符串，用 resolveOwnerId / ownerLabel 双向映射。 */
+function ownerIdOf(r){ return rid(r) || txtOf(r,F.oId); }
+function ownerNameOf(r){ return txtOf(r,F.oName)||txtOf(r,'oName'); }
+function ownerById(id){ return STORE.owners.filter(function(r){ return ownerIdOf(r)===id; })[0]; }
+function ownerIdByName(name){ var r=STORE.owners.filter(function(x){ return ownerNameOf(x)===name; })[0]; return r?ownerIdOf(r):''; }
+/* 任意取值（ID 或旧名称）→ 稳定ID；查不到则原样返回（孤立值仍可显示） */
+function resolveOwnerId(v){
+  if(!v) return '';
+  if(ownerById(v)) return ownerIdOf(ownerById(v));
+  return ownerIdByName(v)||v;
+}
+/* 任意取值 → 显示名称 */
+function ownerLabel(v){
+  if(!v) return '';
+  var r=ownerById(v);
+  return r ? ownerNameOf(r) : v;   /* 旧名称或孤立值原样显示 */
+}
+/* 下拉/页签用的 {id,name} 列表；字典空时用默认名兜底（id=name） */
+function ownerIdOptions(){
+  var list=STORE.owners.map(function(r){ return {id:ownerIdOf(r),name:ownerNameOf(r)}; }).filter(function(x){ return x.id&&x.name; });
+  return list.length ? list : DEFAULT_OWNERS.map(function(n){ return {id:n,name:n}; });
+}
+/* 归属人下拉（value=稳定ID，显示=名称） */
+function ownerSelectHTML(name, curId){
+  var cur=curId||'';
+  return '<select name="'+name+'">'+ownerIdOptions().map(function(o){
+    return '<option value="'+esc(o.id)+'"'+(o.id===cur?' selected':'')+'>'+esc(o.name)+'</option>';
+  }).join('')+'</select>';
 }
 
 /* 写入层：所有写操作自动留痕 */
@@ -427,6 +593,7 @@ function rateMetaText(){
   return '来源：'+(src||'手动设置')+(qt?' · 牌价时间 '+qt:'')+(up?' · 更新于 '+up:'');
 }
 function openRate(){
+  renderOwnerList();
   var f=document.getElementById('rateForm');
   var usd=STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)==='美元'; })[0];
   var hkd=STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)==='港币'; })[0];
@@ -436,6 +603,84 @@ function openRate(){
   document.getElementById('rateMask').classList.add('show');
 }
 function closeRate(){ document.getElementById('rateMask').classList.remove('show'); }
+/* 归属人字典：稳定ID + 可改名称；已被资产使用的不能删 */
+function ownerUsedCount(id){
+  return STORE.assets.filter(function(r){ return resolveOwnerId(selOf(r,F.aOwner))===id; }).length;
+}
+function renderOwnerList(){
+  var box=document.getElementById('ownerList');
+  if(!box) return;
+  box.innerHTML=ownerIdOptions().filter(function(o){ return ownerById(o.id); }).map(function(o){
+    var cnt=ownerUsedCount(o.id);
+    return '<div class="owner-row"><b>'+esc(o.name)+(cnt?' <span class="hint">'+cnt+' 笔在用</span>':'')+'</b>'+
+      '<span style="display:flex;gap:6px">'+
+      '<button class="mini-edit" data-owner-rename="'+esc(o.id)+'">改名</button>'+
+      '<button class="mini-del" data-owner-del="'+esc(o.id)+'"'+(cnt?' disabled title="已被资产使用，不能删除"':'')+'>删除</button>'+
+      '</span></div>';
+  }).join('') || '<div class="hint">暂无归属人</div>';
+}
+function addOwner(){
+  var inp=document.getElementById('ownerNew');
+  var name=(inp.value||'').trim();
+  if(!name){ toast('请输入归属人名称',false); return; }
+  if(ownerIdByName(name)){ toast('该归属人已存在',false); return; }
+  var pv={}; pv[F.oName]={text:name};
+  addRecordTo(DB_OWNERS,pv,'归属人/'+name,'新增归属人 '+name)
+    .then(function(){ inp.value=''; return loadAll().then(function(){ refreshAll(); renderOwnerList(); }); })
+    .then(function(){ toast('已添加归属人「'+name+'」',true); })
+    .catch(function(){ setSync(false,'添加失败'); });
+}
+function delOwner(id){
+  var rec=ownerById(id); if(!rec) return;
+  var name=ownerNameOf(rec);
+  var used=ownerUsedCount(id);
+  if(used){ toast('「'+name+'」已被 '+used+' 笔资产使用，不能删除',false); return; }
+  askConfirm('删除归属人','确认删除归属人「'+name+'」？此操作会留痕。',function(){
+    deleteRecordIn(DB_OWNERS,id,'归属人/'+name,'删除归属人 '+name)
+      .then(function(){ return loadAll().then(function(){ refreshAll(); renderOwnerList(); }); })
+      .then(function(){ toast('已删除归属人「'+name+'」',true); })
+      .catch(function(){ setSync(false,'删除失败'); });
+  });
+}
+/* 改名：ID 不变，只改字典名称；同时把旧格式（存名称字符串）的资产一次性迁移成 ID。
+   已是 ID 的资产无需改动——这正是 ID 模型的好处：改名不触碰资产。 */
+function renameOwner(id){
+  var rec=ownerById(id); if(!rec) return;
+  var oldName=ownerNameOf(rec);
+  askConfirm('修改归属人名称','当前名称「'+oldName+'」。改名后统计页签与登记下拉同步更新，名下资产自动跟随。继续？',function(){
+    var inp=document.getElementById('ownerNewName');
+    if(inp) inp.value=oldName;
+    document.getElementById('renameMask').classList.add('show');
+    RENAME_ID=id;
+  });
+}
+var RENAME_ID=null;
+function closeRename(){ document.getElementById('renameMask').classList.remove('show'); RENAME_ID=null; }
+function saveRename(){
+  var id=RENAME_ID, rec=ownerById(id);
+  if(!rec){ closeRename(); return; }
+  var oldName=ownerNameOf(rec);
+  var newName=(document.getElementById('ownerNewName').value||'').trim();
+  if(!newName){ alert('请输入新名称'); return; }
+  var dup=ownerIdByName(newName);
+  if(dup && dup!==id){ alert('「'+newName+'」已被其他归属人使用'); return; }
+  if(newName===oldName){ closeRename(); return; }
+  var chain=Promise.resolve();
+  /* 1) 字典只改名称，ID 不变 */
+  var pv={}; pv[F.oName]={text:newName};
+  chain=chain.then(function(){ return updateRecordIn(DB_OWNERS,id,pv,'归属人/'+id,'改名 '+oldName+' → '+newName); });
+  /* 2) 迁移旧格式资产：归属人字段存的正是旧名称 → 换成稳定ID */
+  STORE.assets.forEach(function(r){
+    if(selOf(r,F.aOwner)===oldName){
+      var p={}; p[F.aOwner]={select:id};
+      chain=chain.then(function(){ return updateRecordIn(DB_ASSETS,rid(r),p,'资产/'+selOf(r,F.aName),'归属人迁移 '+oldName+' → ID('+id+')'); });
+    }
+  });
+  /* 3) 若当前页签是该归属人，ID 不变无需切换 */
+  chain.then(function(){ closeRename(); return loadAll().then(function(){ refreshAll(); renderOwnerList(); }); })
+    .then(function(){ toast('已改名为「'+newName+'」，名下资产已同步',true); })
+    .catch(function(){ setSync(false,'改名失败'); toast('改名失败，请重试',false); });
+}
 /* 自动获取：抓招行牌价 → 写库 → 刷新表格与弹窗输入框 */
 function autoRate(){
   var btn=document.getElementById('rateAuto'), old=btn.textContent;
@@ -466,18 +711,32 @@ function saveRates(){
 
 /* 计算层 */
 function isLiab(cat){ return LIAB_CATS.indexOf(cat)>=0; }
-function calcTotals(){
+/* 已结清/已赎回的历史期次不计入当前存量统计（否则旧期+新期会重复计一次） */
+function isArchived(rec){ var s=selOf(rec,F.aStatus); return s==='已结清'||s==='已赎回'; }
+function inOwnerScope(rec, owner){
+  if(owner==='汇总') return true;
+  return resolveOwnerId(selOf(rec,F.aOwner))===owner;
+}
+function calcTotals(owner){
   var asset=0, debt=0;
   STORE.assets.forEach(function(r){
+    if(isArchived(r) || !inOwnerScope(r, owner||CUR_OWNER)) return;
     var cat=selOf(r,F.aCat), mv=num(r[F.aMarket]), cur=selOf(r,F.aCurrency);
     var cny=toCNY(mv, cur);
     if(isLiab(cat)) debt+=Math.abs(cny); else asset+=cny;
   });
   return {asset:asset,debt:debt,net:asset-debt};
 }
-function catBreakdown(){
+/* 资产名称 → 归属人ID（快照表没有归属人字段，走势图靠名称回溯） */
+function nameOwnerMap(){
+  var m={};
+  STORE.assets.forEach(function(r){ m[selOf(r,F.aName)]=resolveOwnerId(selOf(r,F.aOwner)); });
+  return m;
+}
+function catBreakdown(owner){
   var m={};
   STORE.assets.forEach(function(r){
+    if(isArchived(r) || !inOwnerScope(r, owner||CUR_OWNER)) return;
     var cat=selOf(r,F.aCat)||'其他';
     if(isLiab(cat)) return;
     var mv=toCNY(r[F.aMarket], selOf(r,F.aCurrency));
@@ -491,33 +750,55 @@ function next30(){
   function p(n){return n<10?'0'+n:''+n;}
   return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
 }
-function dueList(){
+function dueList(owner){
   var today=todayStr(), out=[];
   STORE.assets.forEach(function(r){
+    if(isArchived(r) || !inOwnerScope(r, owner||CUR_OWNER)) return;
     var due=d10(r[F.aDue]);
-    if(!due || selOf(r,F.aStatus)==='已赎回') return;
+    if(!due) return;
     if(due<today) out.push({name:selOf(r,F.aName),due:due,over:true});
     else if(due<=next30()) out.push({name:selOf(r,F.aName),due:due,over:false});
   });
   return out;
 }
-function trendData(){
+function trendData(owner){
   var m={};
+  var scope=(owner||CUR_OWNER);
+  var nm=nameOwnerMap();
   STORE.snapshot.forEach(function(r){
     var d=d10(r[F.sDate]); if(!d) return;
+    if(scope!=='汇总'){
+      var aname=selOf(r,F.sAsset);
+      /* 快照按资产名称归属；已归档/改名的资产查不到映射则不计入个人视图 */
+      if(nm[aname]!==scope) return;
+    }
     m[d]=(m[d]||0)+toCNY(r[F.sValue], selOf(r,F.sCurrency));
   });
   return Object.keys(m).sort().map(function(d){return {d:d,v:m[d]};});
 }
-function buildAdvice(){
-  var t=calcTotals(), bd=catBreakdown(), due=dueList();
+function buildAdvice(owner){
+  var scope=owner||CUR_OWNER;
+  var inScope=function(r){ return !isArchived(r) && inOwnerScope(r,scope); };
+  var t=calcTotals(scope), bd=catBreakdown(scope), due=dueList(scope);
   var out=[], totalAsset=t.asset;
-  var noCur=STORE.assets.filter(function(r){ return !selOf(r,F.aCurrency); }).length;
+  var noCur=STORE.assets.filter(function(r){ return inScope(r) && !selOf(r,F.aCurrency); }).length;
   if(noCur) out.push('有 '+noCur+' 笔资产还没登记币种，暂按人民币统计。点对应行的「改」补上币种，数字才准确（尤其美元、港币产品）。');
-  var needTrack=STORE.assets.filter(function(r){ if(!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return (navTrack(r)||m.share) && (!m.share||!navTrack(r)); }).length;
+  var needTrack=STORE.assets.filter(function(r){ if(!inScope(r)||!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return (navTrack(r)||m.share) && (!m.share||!navTrack(r)); }).length;
   if(needTrack) out.push('有 '+needTrack+' 笔净值型产品还缺「份额」或「净值代码」，每日净值速报暂时算不了它的市值。点对应行的「改」补齐即可。');
-  var staleNav=STORE.assets.filter(function(r){ if(!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return m.nav && m.navDate && m.navDate<d10(new Date().toISOString()); }).length;
-  if(staleNav) out.push('有 '+staleNav+' 笔产品的净值日期不是最新的，市值可能不是实时值，记得同步最新净值。');
+  /* 净值陈旧判断：银行理财净值 T+1 披露、周末/节假日不出值，净值日期本就落后今天几天。
+     只有净值日期距今超过 10 个自然日（覆盖长假）才算真正陈旧；今天刚同步过的绝不算陈旧。 */
+  var staleDays=[];
+  STORE.assets.forEach(function(r){
+    if(!inScope(r)||!isNavCat(selOf(r,F.aCat))) return;
+    var m=navMeta(r);
+    if(!m.nav||!m.navDate) return;
+    var gap=Math.floor((Date.now()-new Date(m.navDate+'T00:00:00').getTime())/86400000);
+    if(!isNaN(gap) && gap>10) staleDays.push({name:selOf(r,F.aName),days:gap,date:m.navDate});
+  });
+  if(staleDays.length){
+    var worst=staleDays.slice().sort(function(a,b){return b.days-a.days;})[0];
+    out.push('有 '+staleDays.length+' 笔产品的净值日期已超过 10 天未更新（最久的是「'+worst.name+'」，停在 '+worst.date+'），市值可能不是实时值，建议点「立即同步」或核对产品代码。');
+  }
   var cash=(bd['活期']||0)+(bd['货币基金']||0);
   var cashRatio= totalAsset>0 ? cash/totalAsset : 0;
   if(totalAsset<=0){ out.push('还没有登记资产，先在「我的理财」里加一笔就能得到体检结果。'); return out; }
@@ -542,14 +823,22 @@ function buildAdvice(){
 
 /* 渲染层 */
 var PIE_COLORS=['#2563eb','#7c3aed','#0891b2','#059669','#d97706','#dc2626','#db2777','#4f46e5','#0d9488','#65a30d','#c2410c','#6d28d9'];
+function renderOwnerTabs(){
+  var box=document.getElementById('ownerTabs');
+  if(!box) return;
+  var tabs=[{id:'汇总',name:'汇总'}].concat(ownerIdOptions());
+  box.innerHTML=tabs.map(function(t){
+    return '<button class="tab'+(t.id===CUR_OWNER?' on':'')+'" data-owner="'+esc(t.id)+'">'+esc(t.name)+'</button>';
+  }).join('');
+}
 function renderStats(){
-  var t=calcTotals();
+  var t=calcTotals(CUR_OWNER);
   document.getElementById('statAsset').textContent=money(t.asset);
   document.getElementById('statDebt').textContent=money(t.debt);
   document.getElementById('statNet').textContent=money(t.net);
 }
 function renderPie(){
-  var bd=catBreakdown();
+  var bd=catBreakdown(CUR_OWNER);
   var keys=Object.keys(bd).filter(function(k){return bd[k]>0;}).sort(function(a,b){return bd[b]-bd[a];});
   var box=document.getElementById('pieBox');
   var total=keys.reduce(function(s,k){return s+bd[k];},0);
@@ -574,18 +863,19 @@ function renderPie(){
 }
 function renderRemind(){
   var box=document.getElementById('remindBox');
-  var due=dueList(), html='';
+  var due=dueList(CUR_OWNER), html='';
   if(due.length){
     html+='<div style="font-weight:600;margin-bottom:4px">到期 / 临期资产</div>';
     due.forEach(function(x){ html+='<div class="remind">'+(x.over?'⚠ 已过期 ':'临近到期 ')+esc(x.name)+' · '+esc(x.due)+'</div>'; });
   }else html+='<div class="binding">近 30 天无到期资产。</div>';
-  if(!STORE.assets.length) html+='<div class="hint">登记资产后，这里会提示到期与临期项目。</div>';
+  var scoped=STORE.assets.filter(function(r){ return !isArchived(r) && inOwnerScope(r,CUR_OWNER); });
+  if(!scoped.length) html+='<div class="hint">该归属人下暂无资产，登记后会提示到期与临期项目。</div>';
   box.innerHTML=html;
 }
 function renderTrend(){
   var box=document.getElementById('trendBox');
   if(!box) return;
-  var data=trendData();
+  var data=trendData(CUR_OWNER);
   if(data.length<2){ box.innerHTML='<div class="empty">记录两期以上市值后显示走势（改动金额会自动记录）</div>'; return; }
   var W=640,H=200,pad=36;
   var vals=data.map(function(x){return x.v;});
@@ -612,17 +902,292 @@ function renderTrend(){
     '<text x="2" y="'+(H-pad)+'" font-size="10" fill="#6b7280">'+money(min)+'</text></svg>';
 }
 function renderAdvice(){
-  document.getElementById('adviceBox').innerHTML='<ul>'+buildAdvice().map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
+  document.getElementById('adviceBox').innerHTML='<ul>'+buildAdvice(CUR_OWNER).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
 }
-function detailHTML(assetName){
-  var curRec=STORE.assets.filter(function(r){ return selOf(r,F.aName)===assetName; })[0];
+
+/* ===== AI 处置建议：手动触发；只把匿名化摘要交给本机服务 ===== */
+var AI_LABELS={}, AI_RESULT=null, AI_BUSY=false;
+var AI_DISCLAIMER='免责声明：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。';
+function aiPayload(){
+  var t=calcTotals(CUR_OWNER), bd=catBreakdown(CUR_OWNER);
+  var byId={}; STORE.assets.forEach(function(r){ byId[rid(r)]=r; });
+  var rows=gainRows(CUR_OWNER).filter(function(x){ return !x.archived; });
+  rows.sort(function(a,b){ return b.mvCNY-a.mvCNY; });
+  AI_LABELS={};
+  var holdings=rows.slice(0,40).map(function(x,i){
+    var key='H'+(i+1), r=byId[x.id]||{}, due=d10(r[F.aDue]), dueInDays=null;
+    if(due){ var ms=new Date(due+'T00:00:00').getTime(); if(!isNaN(ms)) dueInDays=Math.floor((ms-Date.now())/86400000); }
+    AI_LABELS[key]=x.name;
+    var ann=annualized(x);
+    return {key:key, category:selOf(r,F.aCat)||'其他', amountCny:Math.round(x.mvCNY*100)/100,
+      annualPct:(ann===null?null:Math.round(ann*100000)/100000), holdingDays:x.days, dueInDays:dueInDays};
+  });
+  var cash=(bd['活期']||0)+(bd['货币基金']||0);
+  return {holdings:holdings, cashRatio:(t.asset>0?cash/t.asset:0), cashAmount:cash};
+}
+function renderAiLocal(){
+  var box=document.getElementById('aiLocalBox'); if(!box) return;
+  var p=aiPayload(), lines=[];
+  var idle=p.holdings.filter(function(x){return x.category==='活期';})
+    .reduce(function(s,x){return s+x.amountCny;},0);
+  if(idle>0) lines.push('当前活期约 '+money(idle)+'，可重点看看有没有更合适的短期去处。');
+  if(p.cashRatio>0.25) lines.push('活期+货币基金占总资产 '+(p.cashRatio*100).toFixed(1)+'%，闲置比例偏高。');
+  var low=p.holdings.filter(function(x){ return x.annualPct!==null && x.annualPct<0.015 && x.amountCny>0; });
+  if(low.length) lines.push('有 '+low.length+' 笔按持有期折算的年化低于 1.5%，可列入本次检查范围。');
+  box.innerHTML=lines.length
+    ? '<div class="remind">'+lines.map(function(x){return '· '+esc(x);}).join('<br>')+'</div>'
+    : '<div class="hint">本机快速检查：暂未发现明显闲置或低收益项目，仍可点按钮让 AI 细看。</div>';
+}
+function renderAiResult(res){
+  var box=document.getElementById('aiResultBox'); if(!box) return;
+  var h='';
+  if(res && res.errors && res.errors.length){
+    h+='<div class="remind">'+res.errors.map(function(x){return esc(x);}).join('<br>')+'</div>';
+  }
+  var ai=res&&res.ai;
+  if(ai){
+    if(ai.summary) h+='<div style="font-weight:700;margin:10px 0 6px">'+esc(ai.summary)+'</div>';
+    if(ai.findings&&ai.findings.length) h+='<div class="hint"><b>发现</b><ul style="margin:4px 0 0 18px">'+ai.findings.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
+    if(ai.actions&&ai.actions.length){
+      h+='<div style="font-weight:700;margin:12px 0 6px">处置建议</div><div class="scroll"><table class="gain-table"><thead><tr><th>对象</th><th>方向</th><th>理由</th></tr></thead><tbody>';
+      ai.actions.forEach(function(a){
+        h+='<tr><td>'+esc(AI_LABELS[a.key]||a.key)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.reason)+'</td></tr>';
+      });
+      h+='</tbody></table></div>';
+    }
+    if(ai.alternatives&&ai.alternatives.length){
+      h+='<div style="font-weight:700;margin:12px 0 6px">可对比的公开产品（请自行核实）</div>';
+      h+='<div class="scroll"><table class="gain-table"><thead><tr><th>产品</th><th>口径 / 日期</th><th>AI 理由</th><th>来源</th></tr></thead><tbody>';
+      ai.alternatives.forEach(function(a){
+        h+='<tr><td><b>'+esc(a.name)+'</b><br><span class="hint">'+esc(a.code)+' · '+esc(a.type)+'</span></td>'+
+          '<td>'+esc(a.yieldLabel)+'<br><span class="hint">'+esc(a.date)+'</span></td>'+
+          '<td>'+esc(a.why)+'</td><td><a href="'+esc(a.source)+'" target="_blank" rel="noopener noreferrer">查看原文</a></td></tr>';
+      });
+      h+='</tbody></table></div>';
+    }
+    if(ai.risks&&ai.risks.length) h+='<div class="hint" style="margin-top:10px"><b>风险提醒</b><ul style="margin:4px 0 0 18px">'+ai.risks.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>';
+  }
+  if(res && res.candidates && res.candidates.length){
+    h+='<details style="margin-top:10px"><summary class="hint">查看全部 '+res.candidates.length+' 条公开候选产品</summary>'+
+      '<div class="scroll" style="margin-top:6px"><table class="gain-table"><thead><tr><th>产品</th><th>收益口径</th><th>数据日期</th><th>来源</th></tr></thead><tbody>'+
+      res.candidates.map(function(x){
+        return '<tr><td>'+esc(x.name)+'<br><span class="hint">'+esc(x.code)+' · '+esc(x.type)+'</span></td>'+
+          '<td>'+esc(x.yieldLabel)+'</td><td>'+esc(x.date)+'</td>'+
+          '<td><a href="'+esc(x.source)+'" target="_blank" rel="noopener noreferrer">查看原文</a></td></tr>';
+      }).join('')+'</tbody></table></div></details>';
+  }
+  if(!h) h='<div class="empty">没有拿到建议，请检查配置后重试。</div>';
+  h+='<div class="gain-note" style="margin-top:10px">'+esc(AI_DISCLAIMER)+'</div>';
+  if(res && res.dataAt) h+='<div class="hint">公开产品数据时间：'+esc(res.dataAt)+' · 建议生成：'+esc(res.at||'')+'</div>';
+  box.innerHTML=h;
+}
+function generateAiAdvice(){
+  if(AI_BUSY || !db) return;
+  AI_BUSY=true;
+  var btn=document.getElementById('aiAdviceBtn'), box=document.getElementById('aiResultBox');
+  var old=btn.textContent; btn.disabled=true; btn.textContent='分析中…';
+  box.innerHTML='<div class="empty">正在读取本机数据、抓取公开产品并请求模型，约需几十秒…</div>';
+  db.aiAdvice(aiPayload()).then(function(res){
+    AI_RESULT=res; renderAiResult(res);
+    toast(res.ok?'AI 建议已生成':'生成失败，请看结果区说明',res.ok);
+    AI_BUSY=false; btn.disabled=false; btn.textContent=old;
+  },function(e){
+    box.innerHTML='<div class="remind">请求失败：'+esc(e&&e.message?e.message:e)+'</div>';
+    toast('请求失败',false);
+    AI_BUSY=false; btn.disabled=false; btn.textContent=old;
+  });
+}
+function loadAiConfig(){
+  if(!db) return;
+  db.aiConfig().then(function(c){
+    var k=document.getElementById('aiApiKey'), m=document.getElementById('aiModel'), ep=document.getElementById('aiEndpoint');
+    k.value=''; k.placeholder=c.configured?('已保存 '+c.maskedKey+'，留空不改'):'粘贴 API Key（如 DeepSeek）';
+    m.value=c.model||'deepseek-chat'; ep.value=c.endpoint||'';
+    document.getElementById('aiConfigMeta').textContent=c.configured
+      ? '密钥已配置（'+c.maskedKey+'），模型：'+c.model : '尚未配置密钥，生成建议时会提示。';
+  }).catch(function(){});
+}
+function saveAiConfig(clear){
+  if(!db) return;
+  var key=clear?'':(document.getElementById('aiApiKey').value||null);
+  db.aiSaveConfig({apiKey:key, model:document.getElementById('aiModel').value||'deepseek-chat',
+    endpoint:document.getElementById('aiEndpoint').value||''}).then(function(c){
+    loadAiConfig(); toast(clear?'密钥已清除':'AI 设置已保存到本机',true);
+  },function(){ toast('保存失败',false); });
+}
+
+/* ===== 资产增值：买入至今 / 按购买年份 / 按落袋年度 =====
+   单期收益 = 当前金额（已结清按到账金额）+ 已落袋现金 − 投入本金 − 追加投入。
+   外币一律按当前汇率折合人民币；已归档期次各自算一期，不与续投的新期重复。 */
+var GAIN_MODE='holding';
+function gainOf(rec){
+  var id=rid(rec), name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币';
+  var principal=num(rec[F.aPrincipal]), mv=num(rec[F.aMarket]);
+  var cin=cashIn(name,id), cout=cashOut(name,id);
+  var cost=principal+cout, gain=mv+cin-cost;
+  var meta=navMeta(rec), st=selOf(rec,F.aStatus), buy=d10(rec[F.aBuyDate]);
+  var end=(st==='已结清'||st==='已赎回') && meta.closedOn ? d10(meta.closedOn) : todayStr();
+  var days=0;
+  if(buy && end){
+    var t1=new Date(buy+'T00:00:00').getTime(), t2=new Date(end+'T00:00:00').getTime();
+    if(!isNaN(t1)&&!isNaN(t2)) days=Math.max(0,Math.floor((t2-t1)/86400000));
+  }
+  return {id:id,name:name,cur:cur,buy:buy,days:days,cost:cost,costCNY:toCNY(cost,cur),
+    mv:mv,mvCNY:toCNY(mv,cur),cashIn:cin,cashInCNY:toCNY(cin,cur),
+    gainCNY:toCNY(gain,cur),rate:(cost>0?gain/cost:null),
+    archived:isArchived(rec),status:st,year:(buy?buy.slice(0,4):'未填')};
+}
+function annualized(x){
+  if(x.rate===null || x.days<30 || x.rate<=-1) return null;
+  return Math.pow(1+x.rate,365/x.days)-1;
+}
+function weightedAnnual(list){
+  var sum=0, weight=0;
+  list.forEach(function(x){
+    var a=annualized(x);
+    if(a!==null){ sum+=a*x.costCNY; weight+=x.costCNY; }
+  });
+  return weight>0 ? sum/weight : null;
+}
+function gainRows(owner){
+  return STORE.assets.filter(function(r){ return inOwnerScope(r,owner||CUR_OWNER); }).map(gainOf);
+}
+function gainCls(v){ return v>0?'money-up':(v<0?'money-down':''); }
+function pctText(v){
+  if(v===null || v===undefined || isNaN(v)) return '—';
+  return (v>0?'+':'')+(v*100).toFixed(2)+'%';
+}
+function gainTable(head,body){
+  return '<div class="scroll" style="max-height:360px"><table class="gain-table"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+function yearKeys(m){
+  return Object.keys(m).sort(function(a,b){
+    if(a==='未填') return 1;
+    if(b==='未填') return -1;
+    return Number(b)-Number(a);
+  });
+}
+function renderGainSummary(rows){
+  var total=0, cost=0, floating=0, closed=0;
+  rows.forEach(function(x){
+    total+=x.gainCNY; cost+=x.costCNY;
+    if(x.archived) closed+=x.gainCNY; else floating+=x.gainCNY;
+  });
+  var rate=cost>0?total/cost:null, ann=weightedAnnual(rows);
+  var eT=document.getElementById('gainTotal'), eR=document.getElementById('gainRate');
+  var eA=document.getElementById('gainAnnual'), eS=document.getElementById('gainSplit');
+  eT.textContent=(total>=0?'+':'')+money(Math.abs(total)); eT.className='val '+gainCls(total);
+  eR.textContent=pctText(rate); eR.className='val '+gainCls(rate);
+  eA.textContent=pctText(ann); eA.className='val '+gainCls(ann);
+  eS.textContent='浮盈 '+money(floating)+' / 结清 '+money(closed);
+  eS.className='val';
+  eS.title='持有中资产的浮动收益 / 已结清期次的收益';
+}
+function cashYearAgg(owner){
+  var idCur={}, nameCur={}, idOwner={}, nameOwner={};
+  STORE.assets.forEach(function(r){
+    var nm=selOf(r,F.aName), id=rid(r);
+    idCur[id]=selOf(r,F.aCurrency)||'人民币'; nameCur[nm]=idCur[id];
+    idOwner[id]=resolveOwnerId(selOf(r,F.aOwner)); nameOwner[nm]=idOwner[id];
+  });
+  var m={};
+  STORE.txn.forEach(function(t){
+    var typ=selOf(t,F.tType);
+    if(!TXN_CASH_IN[typ] && !TXN_CASH_OUT[typ]) return;
+    var period=txtOf(t,F.tPeriod), nm=txtOf(t,F.tAsset);
+    var oid=period?idOwner[period]:nameOwner[nm];
+    if(owner!=='汇总' && oid!==owner) return;
+    /* 兼容旧流水：早期记录用「日期」，新记录用「交易日」 */
+    var y=(d10(t[F.tDate])||d10(t['日期'])).slice(0,4)||'未填';
+    var cur=period?(idCur[period]||'人民币'):(nameCur[nm]||'人民币');
+    if(!m[y]) m[y]={in:0,out:0,n:0};
+    m[y][TXN_CASH_IN[typ]?'in':'out']+=toCNY(num(t[F.tAmount]),cur);
+    m[y].n++;
+  });
+  return m;
+}
+function renderGain(){
+  var box=document.getElementById('gainBox'), note=document.getElementById('gainNote');
+  if(!box || !note) return;
+  document.querySelectorAll('#gainTabs .tab').forEach(function(b){
+    b.classList.toggle('on', b.getAttribute('data-gain')===GAIN_MODE);
+  });
+  var rows=gainRows(CUR_OWNER);
+  renderGainSummary(rows);
+  if(!rows.length){
+    box.innerHTML='<div class="empty">该归属人下还没有资产，登记后即可查看增值情况</div>';
+    note.textContent=''; return;
+  }
+  var head='', body='';
+  if(GAIN_MODE==='holding'){
+    head='<th>名称 / 产品</th><th>购买日</th><th class="num">投入成本(¥)</th><th class="num">当前/到账(¥)</th><th class="num">已落袋(¥)</th><th class="num">收益(¥)</th><th class="num">收益率</th><th class="num">年化</th>';
+    var sorted=rows.slice().sort(function(a,b){ return (b.buy||'').localeCompare(a.buy||'') || a.name.localeCompare(b.name); });
+    body=sorted.map(function(x){
+      var yr=annualized(x), tag=x.archived?'<span class="hist-tag">'+esc(x.status||'已结清')+'</span>':'';
+      if(!x.buy) tag+='<span class="hist-tag">未填购买日</span>';
+      return '<tr><td><b>'+esc(x.name)+'</b>'+tag+'</td><td>'+esc(x.buy||'—')+'</td>'+
+        '<td class="num">'+money(x.costCNY)+'</td><td class="num">'+money(x.mvCNY)+'</td>'+
+        '<td class="num">'+(x.cashIn?money(x.cashInCNY):'—')+'</td>'+
+        '<td class="num '+gainCls(x.gainCNY)+'">'+(x.gainCNY>=0?'+':'-')+money(Math.abs(x.gainCNY))+'</td>'+
+        '<td class="num '+gainCls(x.rate)+'">'+pctText(x.rate)+'</td>'+
+        '<td class="num '+gainCls(yr)+'">'+pctText(yr)+'</td></tr>';
+    }).join('');
+    note.textContent='收益 = 当前金额（已结清按到账金额）＋ 已落袋现金 − 投入本金 − 追加投入；外币按当前汇率折合。年化按持有天数折算，持有不足 30 天或未填购买日的显示「—」。';
+  } else if(GAIN_MODE==='buyyear'){
+    head='<th>购买年份</th><th class="num">笔数</th><th class="num">投入成本(¥)</th><th class="num">当前/到账(¥)</th><th class="num">收益(¥)</th><th class="num">收益率</th><th class="num">年化(加权)</th>';
+    var m={};
+    rows.forEach(function(x){
+      var g=m[x.year]||(m[x.year]={n:0,cost:0,mv:0,gain:0,list:[]});
+      g.n++; g.cost+=x.costCNY; g.mv+=x.mvCNY; g.gain+=x.gainCNY; g.list.push(x);
+    });
+    body=yearKeys(m).map(function(y){
+      var g=m[y], rate=g.cost>0?g.gain/g.cost:null, yr=weightedAnnual(g.list);
+      return '<tr><td><b>'+esc(y==='未填'?'未填年份':y+' 年')+'</b></td><td class="num">'+g.n+'</td>'+
+        '<td class="num">'+money(g.cost)+'</td><td class="num">'+money(g.mv)+'</td>'+
+        '<td class="num '+gainCls(g.gain)+'">'+(g.gain>=0?'+':'-')+money(Math.abs(g.gain))+'</td>'+
+        '<td class="num '+gainCls(rate)+'">'+pctText(rate)+'</td>'+
+        '<td class="num '+gainCls(yr)+'">'+pctText(yr)+'</td></tr>';
+    }).join('');
+    note.textContent='按资产的购买日年份分组（含已结清期次），用来看各年投入的累计表现；年化按各组成本加权持有天数估算，不代表单一年份的实际回报。';
+  } else {
+    head='<th>落袋年份</th><th class="num">笔数</th><th class="num">已落袋(¥)</th><th class="num">追加投入(¥)</th><th class="num">净现金流(¥)</th>';
+    var cm=cashYearAgg(CUR_OWNER);
+    body=yearKeys(cm).map(function(y){
+      var g=cm[y], net=g.in-g.out;
+      return '<tr><td><b>'+esc(y==='未填'?'未填交易日':y+' 年')+'</b></td><td class="num">'+g.n+'</td>'+
+        '<td class="num money-up">'+money(g.in)+'</td><td class="num">'+money(g.out)+'</td>'+
+        '<td class="num '+gainCls(net)+'">'+(net>=0?'+':'-')+money(Math.abs(net))+'</td></tr>';
+    }).join('');
+    if(!body) body='<tr><td colspan="5" class="empty">还没有按交易日登记的落袋流水，点资产行的「记一笔」添加</td></tr>';
+    note.textContent='只统计「记一笔」里卖出 / 取出 / 利息 / 分红等已落袋流水，按交易日归年。续期、赎回买新 / 买回的到账金额已计入对应期次的收益，不在这里重复。';
+  }
+  box.innerHTML=gainTable(head,body);
+}
+function detailHTML(recId){
+  var curRec=STORE.assets.filter(function(r){ return rid(r)===recId; })[0];
+  var assetName=curRec?selOf(curRec,F.aName):'';
   var cur=curRec ? (selOf(curRec,F.aCurrency)||'人民币') : '人民币';
-  var tx=STORE.txn.filter(function(r){ return txtOf(r,F.tAsset)===assetName; }).slice().reverse();
+  var tx=STORE.txn.filter(function(r){
+    var tp=txtOf(r,F.tPeriod);
+    return tp ? tp===recId : txtOf(r,F.tAsset)===assetName;
+  }).slice().reverse();
   var sn=STORE.snapshot.filter(function(r){ return txtOf(r,F.sAsset)===assetName; }).slice().reverse();
   var au=STORE.audit.filter(function(r){ return txtOf(r,F.uTarget).indexOf(assetName)>=0; }).slice().reverse();
   var h='<div class="detail-inner">';
   var meta=navMeta(curRec||{}), track=navTrack(curRec||{});
   var dIsNav=curRec ? isNavCat(selOf(curRec,F.aCat)) : false;
+  /* 基本信息：主列表为省地方收起的信息在这里补齐 */
+  if(curRec){
+    var dCur=cur, dMv=num(curRec[F.aMarket]), dCny=toCNY(dMv,dCur);
+    var dBuy=d10(curRec[F.aBuyDate]), dOrg=txtOf(curRec,F.aOrg), dOwner=selOf(curRec,F.aOwner);
+    h+='<h4>基本信息</h4><div class="binding" style="line-height:1.9">'+
+      '购买日：<b>'+esc(dBuy||'—')+'</b>　币种：<b>'+esc(dCur)+'</b>'+
+      (dOwner?'　归属人：<b>'+esc(ownerLabel(dOwner))+'</b>':'')+
+      (dOrg?'　机构：<b>'+esc(dOrg)+'</b>':'')+'<br>'+
+      '投入本金：<b>'+fmtMoney(num(curRec[F.aPrincipal]),dCur)+'</b>　当前金额：<b>'+fmtMoney(dMv,dCur)+'</b>'+
+      (dCur!=='人民币'?'（≈ '+money(dCny)+'）':'')+
+      '</div>';
+  }
   if(dIsNav && (track || meta.share || meta.nav)){
     h+='<h4>净值跟踪</h4>';
     h+='<div class="binding" style="line-height:1.9">'+
@@ -633,8 +1198,11 @@ function detailHTML(assetName){
   }
   h+='<h4>交易流水（'+tx.length+'）</h4>';
   if(tx.length){
-    h+='<table><thead><tr><th>日期</th><th>类型</th><th class="num">金额</th><th>备注</th></tr></thead><tbody>';
-    tx.forEach(function(r){ h+='<tr><td>'+esc(d10(r[F.tDate]))+'</td><td>'+esc(selOf(r,F.tType))+'</td><td class="num">'+fmtMoney(r[F.tAmount],cur)+'</td><td>'+esc(txtOf(r,F.tNote))+'</td></tr>'; });
+    h+='<table><thead><tr><th>交易日</th><th>类型</th><th class="num">金额</th><th>备注</th></tr></thead><tbody>';
+    tx.forEach(function(r){
+      var act=selOf(r,F.tAction);
+      h+='<tr><td>'+esc(d10(r[F.tDate]))+'</td><td>'+esc(selOf(r,F.tType))+(act?'<span class="hist-tag">'+esc(act)+'</span>':'')+'</td><td class="num">'+fmtMoney(r[F.tAmount],cur)+'</td><td>'+esc(txtOf(r,F.tNote))+'</td></tr>';
+    });
     h+='</tbody></table>';
   } else h+='<div class="hint">暂无流水，点「记一笔」添加。</div>';
   h+='<h4>市值变化（'+sn.length+'）</h4>';
@@ -662,8 +1230,10 @@ function renderMainTable(){
     var cur=selOf(r,F.aCurrency)||'人民币';
     var cnyMV=toCNY(mv, cur);
     var isDebt=isLiab(selOf(r,F.aCat));
-    /* 收益 = 当前市值 + 已落袋现金 − 累计投入（都按原币再折¥，避免先折后加的误差） */
-    var cashed=cashIn(name), invested=principal+cashOut(name);
+    var st=selOf(r,F.aStatus), isHist=(st==='已结清'||st==='已赎回');
+    /* 收益 = 当前市值 + 已落袋现金 − 累计投入（都按原币再折¥，避免先折后加的误差）；
+       本期流水按 record_id 精确归属，旧数据回退按名字 */
+    var cashed=cashIn(name,id), invested=principal+cashOut(name,id);
     var gain=toCNY(mv+cashed-invested, cur);
     var gainTxt = isDebt ? '—' : ((gain>=0?'+':'-')+money(Math.abs(gain)));
     var gainCls = gain>0?'money-up':(gain<0?'money-down':'');
@@ -672,22 +1242,25 @@ function renderMainTable(){
     var isNavAsset = isNavCat(selOf(r,F.aCat));
     if(!isNavAsset){ track=''; share=''; nav=''; navDate=''; }  /* 余额型即使残留旧净值字段也不展示 */
     var isTrack = !!track || !!share;
-    var need = isTrack && (!share || !track);
-    var orgLine = txtOf(r,F.aOrg) ? '<div class="hint">'+esc(txtOf(r,F.aOrg))+(txtOf(r,F.aOwner)?' · '+esc(txtOf(r,F.aOwner)):'')+'</div>' : '';
-    var codeLine = track ? '<div class="hint">跟踪码 '+esc(track)+'</div>' : '';
+    /* 手工维护净值模式（其他银行理财且无有效登记编码）：份额+净值都在就完整，不提示补代码 */
+    var manualNav = (meta.src==='浙银等其他银行理财') && !/^[CZ]/i.test(meta.regCode||'');
+    var need = isTrack && (!share || !track) && !manualNav;
+    var tags = (isHist?'<span class="hist-tag">'+esc(st)+'</span>':'') + (meta.periodLabel?'<span class="hist-tag">'+esc(meta.periodLabel)+'</span>':'');
+    var ownerTxt = selOf(r,F.aOwner)?esc(ownerLabel(selOf(r,F.aOwner))):'';
+    var orgTxt = txtOf(r,F.aOrg)?esc(txtOf(r,F.aOrg)):'';
+    var metaLine = (orgTxt&&ownerTxt) ? '<div class="hint">'+orgTxt+' · '+ownerTxt+'</div>' : (ownerTxt?'<div class="hint">'+ownerTxt+'</div>':(orgTxt?'<div class="hint">'+orgTxt+'</div>':''));
+    /* 当前金额：人民币只显示一个数字；外币在主数字下方小字显示折合¥ */
+    var mvCell = '<b>'+fmtMoney(mv, cur)+'</b>' + (cur!=='人民币'?'<div class="hint">≈ '+money(cnyMV)+'</div>':'');
     var shareCell = share ? num(share).toLocaleString('zh-CN',{maximumFractionDigits:2}) : (isTrack?'<span style="color:var(--warn)">待补</span>':'<span class="hint">—</span>');
     var navCell = nav ? esc(nav) : (isTrack?'<span style="color:var(--warn)">待更新</span>':'<span class="hint">—</span>');
     var navTip = navDate ? '<div class="hint">'+esc(navDate)+'</div>' : '';
-    html+='<tr class="rowclick'+(open?' open':'')+'" data-row="'+esc(id)+'">'+
-      '<td><b>'+esc(name)+'</b>'+(need?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+codeLine+orgLine+'</td>'+
+    html+='<tr class="rowclick'+(open?' open':'')+(isHist?' hist':'')+'" data-row="'+esc(id)+'">'+
+      '<td><b>'+esc(name)+'</b>'+tags+(need?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+metaLine+'</td>'+
       '<td>'+esc(selOf(r,F.aCat))+'</td>'+
-      '<td><span class="cur'+(cur==='人民币'?'':' foreign')+'">'+esc(cur)+'</span></td>'+
-      '<td>'+esc(d10(r[F.aBuyDate]))+'</td>'+
       '<td class="num">'+fmtMoney(principal, cur)+'</td>'+
       '<td class="num">'+shareCell+'</td>'+
       '<td class="num"><b>'+navCell+'</b>'+navTip+'</td>'+
-      '<td class="num"><b>'+fmtMoney(mv, cur)+'</b></td>'+
-      '<td class="num">'+money(cnyMV)+'</td>'+
+      '<td class="num">'+mvCell+'</td>'+
       '<td class="num '+gainCls+'">'+gainTxt+'</td>'+
       '<td>'+esc(d10(r[F.aDue]))+'</td>'+
       '<td>'+
@@ -695,14 +1268,14 @@ function renderMainTable(){
         '<button class="btn mini ghost" data-edit="'+esc(id)+'">改</button> '+
         '<button class="btn mini danger" data-del="'+esc(id)+'">删</button>'+
       '</td></tr>';
-    if(open) html+='<tr class="detail"><td colspan="12">'+detailHTML(name)+'</td></tr>';
+    if(open) html+='<tr class="detail"><td colspan="9">'+detailHTML(id)+'</td></tr>';
   });
   tb.innerHTML=html;
 }
 
 /* 调度中心 */
 function refreshAll(){
-  renderStats(); renderPie(); renderRemind(); renderTrend(); renderAdvice(); renderMainTable();
+  renderOwnerTabs(); renderStats(); renderPie(); renderRemind(); renderTrend(); renderGain(); renderAdvice(); renderAiLocal(); renderMainTable();
 }
 function afterWrite(){
   hideForm('assetForm');
@@ -714,6 +1287,89 @@ function setSync(ok,text){
   document.getElementById('syncText').textContent=text;
 }
 
+/* ===== 同步结果：状态、人话提示、明细面板 ===== */
+var LAST_SYNC=null;   /* 最近一次同步结果，供「结果」按钮随时查看 */
+
+/* 把后端失败原因翻译成人话 + 给出可操作建议 */
+function friendlyWhy(raw){
+  var s=String(raw||'');
+  if(/验证失败|验证码|captcha|滑块/i.test(s))
+    return '中国理财网触发了验证码风控，暂时拒绝查询。多为短时间查询太频繁所致，稍后（几十分钟）再试即可；净值本身不会丢。';
+  if(/缺少产品登记编码|产品登记编码|登记编码/i.test(s))
+    return '缺少产品登记编码（C 或 Z 开头 + 13 位数字，共 14 位）。在银行 App 的产品说明或合同里找到它，填进「改 → 产品登记编码」，之后即可自动抓取。';
+  if(/模块不可用|No module|ImportError/i.test(s))
+    return '抓取组件未安装或缺依赖，请联系维护者重装。';
+  if(/暂未披露/i.test(s))
+    return '中国理财网已查到这个产品，但它尚未披露单位净值（现金管理类等产品常见）。这类产品无法自动抓净值，请按银行 App 显示的净值在「改」里手工填写即可。';
+  if(/未查到|无净值记录|净值无效/i.test(s))
+    return '官网暂时查不到该产品的净值（可能刚成立未披露、或代码不匹配）。请核对产品代码；确认无误可暂按银行 App 显示的净值手工填写。';
+  if(/503|Service Temporarily|timeout|timed out|远程主机|连接/i.test(s))
+    return '数据源服务器繁忙或网络超时，属于临时故障，稍后重试一般可恢复。';
+  if(/正在抓取中|正在刷新中/i.test(s))
+    return '上一次抓取还没结束，本次跳过。稍等几秒再点同步即可。';
+  if(!s) return '数据源未返回净值，原因不明，稍后重试；若持续失败请核对产品代码。';
+  return s;  /* 兜底：原文展示，不吞掉信息 */
+}
+
+/* 顶部 toast 的人话汇总：区分「成功/失败/跳过」，并处理 nav.ok:false 的真实原因 */
+function syncToast(r){
+  var nv=r.nav||{}, rt=r.rate||{};
+  if(nv.ok===false){
+    return {text:'净值未能刷新：'+(nv.msg||'数据源异常')+'（点「结果」看详情）', ok:false};
+  }
+  var ok=nv.success||0, fail=nv.fail||0, skip=nv.skip||0;
+  var parts=['净值更新 '+ok+' 条'];
+  if(fail) parts.push(fail+' 条失败');
+  if(skip) parts.push(skip+' 条无需抓取');
+  parts.push('汇率'+(rt.ok?'已更新':'未更新'));
+  return {text:parts.join(' · ')+(fail?'（点「结果」看失败原因）':''), ok:fail===0 && rt.ok!==false};
+}
+
+/* 明细面板：按成功/失败/跳过分组，逐条列出产品、净值、原因 */
+function openSyncDetail(r){
+  var box=document.getElementById('syncDetail');
+  if(!box) return;
+  if(!r){ box.innerHTML='<div class="sync-empty">还没有同步结果，先点「⟳ 立即同步」。</div>'; }
+  else{
+    var nv=r.nav||{}, rt=r.rate||{}, results=nv.results||[];
+    var h='';
+    document.getElementById('syncAt').textContent=(r.at?('· '+r.at):'')+(r.cached?'（缓存）':'');
+    if(nv.ok===false){
+      h+='<div class="sync-tip" style="background:#fff5f4;border-color:#fecdca;color:#b42318">本次净值抓取未完成：'+esc(nv.msg||'数据源异常')+'。'+esc(friendlyWhy(nv.msg))+'</div>';
+    }
+    var okList=results.filter(function(x){return x.status==='ok';});
+    var failList=results.filter(function(x){return x.status==='fail';});
+    var skipList=results.filter(function(x){return x.status==='skip';});
+
+    h+='<div class="sync-sec ok"><h4>✅ 更新成功 <span class="cnt">'+okList.length+'</span></h4>';
+    if(!okList.length) h+='<div class="sync-empty">本次没有成功更新的产品</div>';
+    okList.forEach(function(x){
+      var mv=(x.new_mv!=null&&x.new_mv!==x.old_mv)?(' · 市值 '+money(x.old_mv)+' → <b>'+money(x.new_mv)+'</b>'):'';
+      h+='<div class="sync-row"><span class="nm">'+esc(x.name||'')+'</span><span class="info">净值 <b>'+esc(x.nav||'')+'</b>（'+esc(x.date||'')+'）'+mv+'</span></div>';
+    });
+    h+='</div>';
+
+    h+='<div class="sync-sec fail"><h4>❌ 抓取失败 <span class="cnt">'+failList.length+'</span></h4>';
+    if(!failList.length) h+='<div class="sync-empty">没有失败的产品</div>';
+    failList.forEach(function(x){
+      h+='<div class="sync-row fail"><span class="nm">'+esc(x.name||'')+'</span><span class="info">'+esc(friendlyWhy(x.msg))+'<span class="why">原始原因：'+esc(x.msg||'未取到净值')+'</span></span></div>';
+    });
+    h+='</div>';
+
+    h+='<div class="sync-sec skip"><h4>⏭ 无需抓取 <span class="cnt">'+skipList.length+'</span></h4>';
+    if(!skipList.length) h+='<div class="sync-empty">无</div>';
+    skipList.forEach(function(x){
+      h+='<div class="sync-row"><span class="nm">'+esc(x.name||'')+'</span><span class="info">'+esc(x.msg||'已跳过')+'</span></div>';
+    });
+    h+='</div>';
+
+    h+='<div class="sync-tip">汇率：'+(rt.ok?'已更新':'未更新')+(rt.source?'（来源：'+esc(rt.source)+'）':'')+'。'+
+       '「无需抓取」的是存款类（无净值）和已改为手工维护净值的其他银行理财——这类请按银行 App 显示的净值在「改」里填写，不参与自动抓取。</div>';
+    box.innerHTML=h;
+  }
+  document.getElementById('syncMask').classList.add('show');
+}
+
 /* 表单 */
 function selHTML(name,options,cur){
   return '<select name="'+name+'">'+options.map(function(o){return '<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>';
@@ -722,12 +1378,10 @@ function field(label,inner,cls){ return '<div class="field'+(cls?' '+cls:'')+'">
 function buildAssetForm(){
   document.getElementById('assetForm').innerHTML=
     '<div class="navtip" style="grid-column:1/-1;background:#f0f7ff;border:1px solid #d5e5ff;border-radius:8px;padding:10px 12px;font-size:12px;color:#1e40af;line-height:1.7">'+
-      '<b>净值自动跟踪</b>：净值型产品（银行理财 / 各类基金 / 股票 / 债券 / 保险理财）登记后由本机任务自动抓净值、按份额算市值。带 * 的建议填，没填不影响保存。<br>'+
-      '<b>先选「产品来源」，界面会自动切换要填的框</b>：<br>'+
-      '· <b>中银理财</b> → 只填「净值代码」（份额/销售代码，如 <code>QQGPJUSDRKI</code>）；<br>'+
-      '· <b>浙银等其他银行理财</b> → 填「净值代码」+「产品登记编码」（Z 开头，产品说明书/理财 App 上可查，如 <code>Z7011825000176</code>）；<br>'+
-      '· <b>汇丰代销基金</b> → 只填「净值代码」（填汇丰投资单上的编号，如 <code>U50001</code>）。<br>'+
-      '份额从持仓详情看；净值每日自动更新，市值系统算。'+
+      '<b>只填银行 App 上看得到的东西，分两种情况：</b><br>'+
+      '· <b>中银理财 / 汇丰基金</b>（能自动更新）→ 填「净值代码」（App 上的产品/销售代码）+「持有份额」，净值每天自动抓，不用管。<br>'+
+      '· <b>其他银行理财</b>（浦银/交银/招银/浙银/长吉等）→ 最省事是填「产品登记编码」（C 或 Z 开头共 14 位，产品说明书/合同上有），填了就<b>每天自动抓净值</b>，不用再管。没有登记编码时，退而求其次填「持有份额」+「当前净值」，市值按份额×净值算，不自动抓也不报错。<br>'+
+      '带 * 的建议填，没填也能保存。'+
     '</div>'+
     '<div class="fixedtip" style="grid-column:1/-1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:12px;color:#166534;line-height:1.7">'+
       '<b>余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 各类负债）：没有净值，不用填净值代码、份额、净值。<b>只需填「当前金额」</b>（存款就填银行 App 显示的余额），系统不会显示「待更新」。'+
@@ -736,9 +1390,9 @@ function buildAssetForm(){
     field('分类 *',selHTML('aCat',CATS,'银行理财'))+
     field('机构','<input name="aOrg" placeholder="如：招商银行">')+
     field('货币种类 *',selHTML('aCurrency',CURRENCIES,'人民币'))+
-    field('① 产品来源 *',selHTML('aSrc',['中银理财','浙银等其他银行理财','汇丰基金'],'中银理财'),'navfield')+
-    field('② 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">','navfield')+
-    field('产品登记编码','<input name="aRegCode" placeholder="Z 开头，如 Z7011825000176">','navfield regcode-field')+
+    field('① 产品来源 *',selHTML('aSrc',['中银理财','汇丰基金','浙银等其他银行理财'],'中银理财'),'navfield')+
+    field('② 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">','navfield track-field')+
+    field('产品登记编码（选填）','<input name="aRegCode" placeholder="C 或 Z 开头共14位，填了就能自动抓">','navfield regcode-field')+
     field('③ 持有份额 *','<input name="aShare" type="number" step="0.0001" placeholder="如 47998.65">','navfield')+
     field('④ 最新净值','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">','navfield')+
     field('净值日期','<input name="aNavDate" type="date">','navfield')+
@@ -748,7 +1402,7 @@ function buildAssetForm(){
     field('更新日期','<input name="aUpdate" type="date">')+
     field('到期日','<input name="aDue" type="date">')+
     field('状态',selHTML('aStatus',STATUSES,'持有中'))+
-    field('归属人',selHTML('aOwner',OWNERS,'本人'))+
+    field('归属人',ownerSelectHTML('aOwner'))+
     field('备注','<input name="aNote" placeholder="可空">')+
     '<div style="grid-column:1/-1;display:flex;gap:10px;align-items:center">'+
       '<button type="submit" class="btn primary">保存</button>'+
@@ -772,36 +1426,61 @@ function syncAssetFormByCat(){
     });
   }
 }
-/* 产品来源切换：仅「浙银等其他银行理财」需要产品登记编码；其余来源隐藏并清空。
-   同时把净值代码框的标签/提示按来源切换，避免用户困惑。 */
+/* 产品来源切换：
+   - 中银理财 / 汇丰基金 → 自动抓净值，净值代码必填，登记编码隐藏；
+   - 浙银等其他银行理财 → 手工维护，净值代码改选填、提示填份额+当前净值；登记编码选填（有则可自动抓）。
+   标签/占位随来源切换，避免用户去找银行 App 上没有的编码。 */
 function syncAssetFormBySrc(){
   var f=document.getElementById('assetForm');
   if(!f) return;
   var srcObj=f.elements.namedItem('aSrc');
   if(!srcObj) return;
   var src=srcObj.value;
+  var other=(src==='浙银等其他银行理财');
   var regField=f.querySelector('.regcode-field');
   var regInput=f.elements.namedItem('aRegCode');
   var trackInput=f.elements.namedItem('aTrack');
-  var needReg=(src==='浙银等其他银行理财');
-  if(regField) regField.classList.toggle('src-hide',!needReg);
-  if(!needReg && regInput) regInput.value='';
+  var trackField=f.querySelector('.track-field');
+  var navField=f.querySelector('[name="aNav"]')?f.elements.namedItem('aNav').parentNode:null;
+  if(regField) regField.classList.toggle('src-hide',!other);
+  if(!other && regInput) regInput.value='';
   if(trackInput){
     if(src==='汇丰基金') trackInput.placeholder='如 U50001';
-    else if(src==='浙银等其他银行理财') trackInput.placeholder='如 ZYJXG0006A';
+    else if(other) trackInput.placeholder='可留空；有销售代码也可填';
     else trackInput.placeholder='如 QQGPJUSDRKI / ZYD3202A';
   }
-  /* 净值代码字段的标签：汇丰基金时叫「基金代码」 */
+  /* 净值代码标签：其他银行理财=选填，汇丰基金=基金代码，中银=净值代码 */
   var trackLabel=trackInput?trackInput.parentNode.querySelector('label'):null;
-  if(trackLabel) trackLabel.textContent=(src==='汇丰基金')?'② 基金代码 *':'② 净值代码 *';
+  if(trackLabel) trackLabel.textContent=other?'② 净值代码（选填）':(src==='汇丰基金'?'② 基金代码 *':'② 净值代码 *');
+  /* 当前净值标签：其他银行理财时强调必填 */
+  var navLabel=navField?navField.querySelector('label'):null;
+  if(navLabel) navLabel.textContent=other?'④ 当前净值（银行 App 持仓页抄）':'④ 最新净值';
 }
 function buildTxnForm(){
   document.getElementById('txnForm').innerHTML=
-    field('类型',selHTML('tType',Object.keys(TXN_DIR),'利息'))+
+    field('动作',selHTML('tActionSel',['普通记账'].concat(MATURE_ACTIONS),'普通记账'))+
+    field('交易日 *','<input name="tDate" type="date">')+
+    '<div class="field" id="tTypeField">'+'<label>类型</label>'+selHTML('tType',Object.keys(TXN_DIR),'利息')+'</div>'+
     field('金额 *','<input name="tAmount" type="number" step="0.01" placeholder="0.00">')+
-    field('日期','<input name="tDate" type="date">')+
-    '<div style="grid-column:1/-1"><div class="field"><label>备注</label><input name="tNote" placeholder="可空"></div>'+
-    '<div class="hint" id="txnDirHint"></div></div>';
+    field('备注','<input name="tNote" placeholder="可空">')+
+    '<div style="grid-column:1/-1"><div class="hint" id="txnDirHint"></div></div>'+
+    '<div id="matureFields" class="set-grid" style="grid-column:1/-1;display:none;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px">'+
+      '<div class="hint" style="grid-column:1/-1" id="matureTip"></div>'+
+      field('新投入本金 *','<input name="tNewPrincipal" type="number" step="0.01" placeholder="续投/新买的本金，默认=到账金额">')+
+      field('新到期日','<input name="tNewDue" type="date">')+
+      field('新份额','<input name="tNewShare" type="number" step="0.0001" placeholder="可空，沿用原份额">')+
+      field('新净值','<input name="tNewNav" type="number" step="0.000001" placeholder="可空，沿用原净值">')+
+      '<div id="newProdFields" style="grid-column:1/-1;display:none" class="set-grid">'+
+        field('新产品名称 *','<input name="tNewName" placeholder="赎回后买入的新产品">')+
+        field('新产品净值代码','<input name="tNewCode" placeholder="净值型建议填，便于自动抓净值">')+
+        field('新产品分类',selHTML('tNewCat',CATS,'银行理财'))+
+        field('新产品归属人',ownerSelectHTML('tNewOwner'))+
+        field('新产品币种',selHTML('tNewCur',CURRENCIES,'人民币'))+
+        field('新产品机构','<input name="tNewOrg" placeholder="可空">')+
+        field('新产品来源',selHTML('tNewSrc',['中银理财','浙银等其他银行理财','汇丰基金'],'中银理财'))+
+        field('新产品登记编码','<input name="tNewRegCode" placeholder="C 或 Z 开头共14位，可空">')+
+      '</div>'+
+    '</div>';
 }
 function assetPV(form){
   var g=function(n){var e=form.elements.namedItem(n);return e?e.value:'';};
@@ -823,7 +1502,7 @@ function assetPV(form){
   pv[F.aName]={text:g('aName').trim()};
   pv[F.aCode]={text:track};
   pv[F.aCat]={select:g('aCat')};
-  pv[F.aOwner]={select:g('aOwner')};
+  pv[F.aOwner]={select:resolveOwnerId(g('aOwner'))};
   pv[F.aOrg]={text:g('aOrg').trim()};
   pv[F.aPrincipal]={number:num(g('aPrincipal'))};
   pv[F.aMarket]={number:mv};
@@ -843,14 +1522,15 @@ function navMeta(rec){
   var raw=txtOf(rec,F.aNote);
   try{ var o=JSON.parse(raw); if(o&&typeof o==='object') return {
     memo:o.memo||'', share:o.share||'', nav:o.nav||'', navDate:o.navDate||'',
-    track:o.track||'', regCode:o.regCode||'', src:o.src||'自动' }; }catch(e){}
-  return {memo:raw, share:'', nav:'', navDate:'', track:'', regCode:'', src:'自动'};
+    track:o.track||'', regCode:o.regCode||'', src:o.src||'自动',
+    periodLabel:o.periodLabel||'', periodSeq:o.periodSeq||0, chain:o.chain||'' }; }catch(e){}
+  return {memo:raw, share:'', nav:'', navDate:'', track:'', regCode:'', src:'自动', periodLabel:'', periodSeq:0, chain:''};
 }
-/* 推断产品来源，兼容旧数据：旧记录没有 src 时，Z 开头登记编码视为浙银等其他银行理财，否则中银理财 */
+/* 推断产品来源，兼容旧数据：旧记录没有 src 时，C/Z 开头登记编码视为浙银等其他银行理财，否则中银理财 */
 function navSrc(rec){
   var m=navMeta(rec), s=m.src||'';
   if(s==='中银理财'||s==='浙银等其他银行理财'||s==='汇丰基金') return s;
-  if(m.regCode && /^Z/i.test(m.regCode.trim())) return '浙银等其他银行理财';
+  if(m.regCode && /^[CZ]/i.test(m.regCode.trim())) return '浙银等其他银行理财';
   return '中银理财';
 }
 function navTrack(rec){
@@ -870,70 +1550,182 @@ function openTxn(id){
   TXN_TARGET_ID=id;
   document.getElementById('txnAssetName').textContent=selOf(rec,F.aName);
   buildTxnForm();
-  document.getElementById('txnForm').elements.namedItem('tDate').value=todayStr();
-  updateDirHint();
+  var f=document.getElementById('txnForm');
+  f.elements.namedItem('tDate').value=todayStr();
+  /* 到期动作默认带入当前市值作为到账金额，减少手填 */
+  f.elements.namedItem('tAmount').value=num(rec[F.aMarket])||'';
+  updateTxnAction();
+  setTimeout(function(){ var el=f.elements.namedItem('tActionSel'); if(el) el.focus(); },0);
   document.getElementById('txnMask').classList.add('show');
 }
 function closeTxn(){ document.getElementById('txnMask').classList.remove('show'); TXN_TARGET_ID=null; }
+/* 动作切换：普通记账 vs 到期三动作，联动显示字段与提示 */
+function updateTxnAction(){
+  var form=document.getElementById('txnForm');
+  var actObj=form.elements.namedItem('tActionSel');
+  if(!actObj) return;
+  var act=actObj.value, isMature=(act!=='普通记账');
+  var mf=document.getElementById('matureFields');
+  var tf=document.getElementById('tTypeField');
+  if(mf) mf.style.display=isMature?'grid':'none';
+  if(tf) tf.style.display=isMature?'none':'';
+  var nf=document.getElementById('newProdFields');
+  if(nf) nf.style.display=(act==='赎回买新')?'grid':'none';
+  var amtLbl=form.querySelector('[name="tAmount"]');
+  if(amtLbl){ var lab=amtLbl.parentNode.querySelector('label'); if(lab) lab.textContent=isMature?'到账/赎回金额 *':'金额 *'; }
+  var tips={
+    '续期':'本金与收益继续投同一产品：旧一期归档为「已结清」，按交易日新开一期（同名同码），两期收益各自独立。',
+    '赎回买新':'先赎回本产品（归档），再按交易日新登记一个新产品：请在下方填写新产品信息。',
+    '赎回买回':'赎回后按交易日买回同一产品：旧一期归档，新开一期（可更新份额/净值）。'
+  };
+  var tip=document.getElementById('matureTip');
+  if(tip && isMature) tip.textContent=tips[act]||'';
+  updateDirHint();
+}
 function updateDirHint(){
   var form=document.getElementById('txnForm');
+  var actObj=form.elements.namedItem('tActionSel');
+  var act=actObj?actObj.value:'普通记账';
+  if(act!=='普通记账'){
+    document.getElementById('txnDirHint').textContent='到期动作会按交易日自动归档旧一期、生成新一期并留痕；金额按旧一期市值结算，新一期以「新投入本金」起算。';
+    return;
+  }
   var t=form.elements.namedItem('tType').value;
   var inCash = TXN_CASH_IN[t], outCash = TXN_CASH_OUT[t];
   var hint = inCash ? '这笔钱视为已落袋，会自动计入收益。'
            : (outCash ? '这笔钱视为追加投入，会自动计入成本。'
            : '仅记流水，不影响收益。');
-  document.getElementById('txnDirHint').textContent=hint+' 份额/市值请点「改」按银行 App 的最新值更新。';
+  document.getElementById('txnDirHint').textContent=hint+' 交易日可改（登记晚于实际交易时，请改成真实交易日）。';
 }
 function saveTxn(){
   var form=document.getElementById('txnForm');
   var g=function(n){var e=form.elements.namedItem(n);return e?e.value:'';};
   var amt=num(g('tAmount'));
-  if(amt<=0){ alert('请填写金额'); return; }
+  if(amt<=0){ alert('请填写到账/赎回金额'); return; }
   var targetId=TXN_TARGET_ID;
   var rec=STORE.assets.filter(function(r){return rid(r)===targetId;})[0];
   if(!rec) return;
-  var name=selOf(rec,F.aName);
-  var cur=selOf(rec,F.aCurrency)||'人民币';
-  var type=g('tType');
-  var date=g('tDate')||todayStr();
+  var act=g('tActionSel')||'普通记账';
+  var date=g('tDate')||todayStr();   /* 交易日：一切计算以此为准 */
   var note=g('tNote').trim();
-  var chain=Promise.resolve();
-
-  /* 记一笔只记流水：份额/市值由用户按银行 App 最新值自己维护，
-     系统不据此反推份额、不二次扣减市值或本金；收益由流水现金流自动计算。 */
+  if(act==='普通记账') return savePlainTxn(rec, g('tType'), amt, date, note);
+  return saveMatureTxn(rec, act, amt, date, note, g);
+}
+/* 普通流水：只记一条流水，按期次ID归属，不改份额/市值/本金 */
+function savePlainTxn(rec, type, amt, date, note){
+  var name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币', id=rid(rec);
   var pvT={};
   pvT[F.tDate]={date:date};
   pvT[F.tType]={select:type};
   pvT[F.tAsset]={text:name};
   pvT[F.tAmount]={number:amt};
   pvT[F.tNote]={text:note};
-  chain=chain.then(function(){ return addRecordTo(DB_TXN,pvT,'流水/'+name,type+' '+fmtMoney(amt,cur)); });
-
-  chain.then(function(){
-    EXPANDED=targetId;   /* 自动展开该资产明细，让刚记的流水立刻可见 */
-    afterWrite();
+  pvT[F.tPeriod]={text:id};
+  addRecordTo(DB_TXN,pvT,'流水/'+name,type+' '+fmtMoney(amt,cur)+'（交易日 '+date+'）')
+  .then(function(){
+    EXPANDED=id; afterWrite();
     var tagged = TXN_CASH_IN[type] ? '（已计入收益）' : (TXN_CASH_OUT[type] ? '（已计入成本）' : '');
-    toast('已记一笔：'+type+' '+fmtMoney(amt,cur)+tagged+'，明细已展开',true);
-    setTimeout(function(){
-      var row=document.querySelector('tr.rowclick[data-row="'+targetId+'"]');
-      if(row) row.scrollIntoView({behavior:'smooth',block:'center'});
-    },120);
-  }).catch(function(){ setSync(false,'保存失败，请重试'); toast('保存失败，请重试',false); });
+    toast('已记一笔：'+type+' '+fmtMoney(amt,cur)+tagged,true);
+  }).catch(function(){ setSync(false,'保存失败'); toast('保存失败，请重试',false); });
+}
+/* 到期动作：旧期归档(已结清) + 新期生成 + 流水 + 留痕，全部以交易日驱动 */
+function saveMatureTxn(rec, act, amt, date, note, g){
+  var oldId=rid(rec), name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币';
+  var meta=navMeta(rec);
+  var newPrincipal=num(g('tNewPrincipal'))||amt;
+  var newDue=g('tNewDue')||'';
+  var newShare=g('tNewShare')||meta.share;
+  var newNav=g('tNewNav')||meta.nav;
+  var seq=(num(meta.periodSeq)||1)+1;
+  var chain=meta.chain||oldId;   /* 同一产品多期共用 chain，便于串联查看 */
+  var label='第'+seq+'期';
+
+  if(act==='赎回买新' && !(g('tNewName')||'').trim()){ alert('请填写新产品名称'); return; }
+
+  var jobs=[];
+  /* 1) 旧期归档：状态=已结清，市值定格为到账金额，备注打上期次标签 */
+  var oldMeta={memo:meta.memo, share:meta.share, nav:meta.nav, navDate:meta.navDate,
+               track:meta.track, regCode:meta.regCode, src:meta.src,
+               periodLabel:meta.periodLabel||'第1期', periodSeq:meta.periodSeq||1,
+               chain:chain, closedOn:date, closedBy:act};
+  var pvOld={};
+  pvOld[F.aStatus]={select:'已结清'};
+  pvOld[F.aMarket]={number:amt};
+  pvOld[F.aUpdate]={date:date};
+  pvOld[F.aNote]={text:JSON.stringify(oldMeta)};
+  jobs.push(function(){ return updateRecordIn(DB_ASSETS,oldId,pvOld,'资产/'+name,act+'归档旧期 · 到账'+fmtMoney(amt,cur)+' · 交易日'+date); });
+
+  /* 2) 新期资产 */
+  var isNew=(act==='赎回买新');
+  var newSrc=isNew?(g('tNewSrc')||'中银理财'):(meta.src||'中银理财');
+  var newCode=isNew?(g('tNewCode')||''):(meta.track||txtOf(rec,F.aCode));
+  var meta2={memo:note||'', share:newShare, nav:newNav, navDate:'',
+             track:newCode,
+             regCode:isNew?(g('tNewRegCode')||''):(meta.regCode||''),
+             src:newSrc,
+             periodLabel:label, periodSeq:seq, chain:chain, openedOn:date, openedBy:act};
+  var pvNew={};
+  pvNew[F.aName]={text:isNew?(g('tNewName').trim()):name};
+  pvNew[F.aCat]={select:isNew?(g('tNewCat')||selOf(rec,F.aCat)):selOf(rec,F.aCat)};
+  pvNew[F.aOwner]={select:resolveOwnerId(isNew?(g('tNewOwner')||selOf(rec,F.aOwner)):selOf(rec,F.aOwner))};
+  pvNew[F.aOrg]={text:isNew?(g('tNewOrg')||''):txtOf(rec,F.aOrg)};
+  pvNew[F.aCurrency]={select:isNew?(g('tNewCur')||cur):cur};
+  pvNew[F.aCode]={text:newCode};
+  pvNew[F.aPrincipal]={number:newPrincipal};
+  var mvNew=(num(newShare)>0&&num(newNav)>0)?(num(newShare)*num(newNav)):newPrincipal;
+  pvNew[F.aMarket]={number:mvNew};
+  pvNew[F.aBuyDate]={date:date};
+  pvNew[F.aUpdate]={date:date};
+  if(newDue) pvNew[F.aDue]={date:newDue};
+  pvNew[F.aStatus]={select:'持有中'};
+  pvNew[F.aNote]={text:JSON.stringify(meta2)};
+  jobs.push(function(){ return addRecordTo(DB_ASSETS,pvNew,'资产/'+(isNew?g('tNewName').trim():name),act+'新开'+label+' · 本金'+fmtMoney(newPrincipal,cur)+' · 交易日'+date); });
+
+  /* 3) 一条流水记录动作（金额=到账，(tPrevId/tNewId 留痕）*/
+  var pvT={};
+  pvT[F.tDate]={date:date};
+  pvT[F.tType]={select:act};
+  pvT[F.tAsset]={text:name};
+  pvT[F.tAmount]={number:amt};
+  pvT[F.tNote]={text:note||act};
+  pvT[F.tAction]={select:act};
+  pvT[F.tPrevId]={text:oldId};
+  pvT[F.tPeriod]={text:oldId};
+  jobs.push(function(){ return addRecordTo(DB_TXN,pvT,'流水/'+name,act+' '+fmtMoney(amt,cur)+'（交易日'+date+'）'); });
+
+  var p=Promise.resolve();
+  jobs.forEach(function(fn){ p=p.then(fn); });
+  p.then(function(){ afterWrite(); toast(act+'完成：已归档旧期并新开'+label+'（交易日 '+date+'）',true); })
+   .catch(function(){ setSync(false,'保存失败'); toast('保存失败，请重试',false); });
 }
 
 /* 事件绑定 */
 function bindEvents(){
   var rnb=document.getElementById('refreshNavBtn');
   if(rnb) rnb.onclick=function(){
-    var old=rnb.textContent; rnb.textContent='抓取中…'; rnb.disabled=true;
-    db.refreshNav().then(function(r){
-      rnb.textContent=old; rnb.disabled=false;
-      var ok=(r.results||[]).filter(function(x){return x.status==='ok';}).length;
-      var fail=(r.results||[]).filter(function(x){return x.status==='fail';}).length;
-      alert('净值抓取完成：成功 '+ok+' 条'+(fail?'，失败 '+fail+' 条':'')+'。\n时间：'+(r.at||''));
-      loadAll().then(refreshAll);
-    }).catch(function(){ rnb.textContent=old; rnb.disabled=false; alert('抓取失败，请确认本机服务正在运行'); });
+    var old=rnb.textContent; rnb.textContent='同步中…'; rnb.disabled=true;
+    /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」 */
+    db.syncAll({force:true}).then(function(r){
+      /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照。
+         用 Promise 串起来，确保无论如何都会重读一次。 */
+      return loadAll().then(function(){
+        refreshAll();
+        rnb.textContent=old; rnb.disabled=false;
+        LAST_SYNC=r;
+        var msg=syncToast(r);
+        toast(msg.text, msg.ok);
+        openSyncDetail(r);  /* 同步完直接弹出明细，让用户看清每条结果 */
+      });
+    }).catch(function(){
+      rnb.textContent=old; rnb.disabled=false; toast('同步失败，请确认本机服务正在运行',false);
+    });
   };
+  var sdb=document.getElementById('syncDetailBtn');
+  if(sdb) sdb.onclick=function(){ openSyncDetail(LAST_SYNC); };
+  var sdc=document.getElementById('syncDetailClose');
+  if(sdc) sdc.onclick=function(){ document.getElementById('syncMask').classList.remove('show'); };
+  var sm=document.getElementById('syncMask');
+  if(sm) sm.onclick=function(e){ if(e.target===sm) sm.classList.remove('show'); };
   /* 导出 Excel：拉取文件流触发浏览器下载 */
   var exb=document.getElementById('exportBtn');
   if(exb) exb.onclick=function(){
@@ -953,17 +1745,48 @@ function bindEvents(){
     }).then(function(){ exb.textContent=old; exb.disabled=false; })
       .catch(function(){ exb.textContent=old; exb.disabled=false; alert('导出失败，请确认本机服务正在运行'); });
   };
-  document.getElementById('rateBtn').onclick=openRate;
+  document.getElementById('settingsBtn').onclick=openRate;
   document.getElementById('rateAuto').onclick=autoRate;
   document.getElementById('rateCancel').onclick=closeRate;
   document.getElementById('rateSave').onclick=saveRates;
   document.getElementById('rateMask').addEventListener('click',function(e){ if(e.target===this) closeRate(); });
+  var ab=document.getElementById('aiAdviceBtn'); if(ab) ab.onclick=generateAiAdvice;
+  var acs=document.getElementById('aiConfigSave'); if(acs) acs.onclick=function(){ saveAiConfig(false); };
+  var acc=document.getElementById('aiConfigClear'); if(acc) acc.onclick=function(){
+    askConfirm('清除密钥','确定清除本机保存的模型密钥吗？清空后需要重新填写才能生成建议。',function(){ saveAiConfig(true); });
+  };
   document.getElementById('confirmCancel').onclick=closeConfirm;
   document.getElementById('confirmOk').onclick=function(){ var cb=_confirmCb; closeConfirm(); if(cb) cb(); };
   document.getElementById('txnCancel').onclick=closeTxn;
   document.getElementById('txnSave').onclick=saveTxn;
   document.getElementById('txnMask').addEventListener('click',function(e){ if(e.target===this) closeTxn(); });
-  document.getElementById('txnForm').addEventListener('change',updateDirHint);
+  document.getElementById('txnForm').addEventListener('change',function(e){
+    if(e.target && e.target.name==='tActionSel') updateTxnAction();
+    else updateDirHint();
+  });
+  /* 归属人：添加/删除 */
+  var ob=document.getElementById('ownerAddBtn'); if(ob) ob.onclick=addOwner;
+  var oi=document.getElementById('ownerNew'); if(oi) oi.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); addOwner(); } });
+  var ol=document.getElementById('ownerList'); if(ol) ol.addEventListener('click',function(e){
+    var d=e.target.closest('[data-owner-del]'); if(d && !d.disabled){ delOwner(d.getAttribute('data-owner-del')); return; }
+    var r=e.target.closest('[data-owner-rename]'); if(r){ renameOwner(r.getAttribute('data-owner-rename')); }
+  });
+  var rc=document.getElementById('renameCancel'); if(rc) rc.onclick=closeRename;
+  var rs=document.getElementById('renameSave'); if(rs) rs.onclick=saveRename;
+  var rm=document.getElementById('renameMask'); if(rm) rm.addEventListener('click',function(e){ if(e.target===this) closeRename(); });
+  var rni=document.getElementById('ownerNewName'); if(rni) rni.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); saveRename(); } });
+  /* 摘要统计页签 */
+  var tb=document.getElementById('ownerTabs'); if(tb) tb.addEventListener('click',function(e){
+    var b=e.target.closest('[data-owner]'); if(!b) return;
+    CUR_OWNER=b.getAttribute('data-owner');
+    refreshAll();   /* 切换归属人：统计卡、饼图、到期提醒、走势、增值、体检、列表全部重绘 */
+  });
+  /* 资产增值视角切换：只重绘增值区，不动其他面板 */
+  var gt=document.getElementById('gainTabs'); if(gt) gt.addEventListener('click',function(e){
+    var b=e.target.closest('[data-gain]'); if(!b) return;
+    GAIN_MODE=b.getAttribute('data-gain');
+    renderGain();
+  });
 
   buildAssetForm();
   document.getElementById('addAssetBtn').onclick=function(){
@@ -1015,7 +1838,7 @@ function bindEvents(){
       f.elements.namedItem('aName').value=selOf(rec,F.aName);
       f.elements.namedItem('aCat').value=selOf(rec,F.aCat);
       syncAssetFormByCat();  /* 编辑时按分类显示/隐藏净值字段，避免余额型误显示净值 */
-      f.elements.namedItem('aOwner').value=selOf(rec,F.aOwner);
+      f.elements.namedItem('aOwner').value=resolveOwnerId(selOf(rec,F.aOwner));
       f.elements.namedItem('aOrg').value=txtOf(rec,F.aOrg);
       f.elements.namedItem('aCurrency').value=selOf(rec,F.aCurrency)||'人民币';
       if(f.elements.namedItem('aSrc')) f.elements.namedItem('aSrc').value=navSrc(rec);
@@ -1077,18 +1900,28 @@ function bindEvents(){
 }
 
 /* 初始化 */
+var AUTO_SYNCED = false;  /* 本次会话是否已做过打开自动同步，避免重复 */
 function init(){
   if(window.__LOCALDB__) db=window.__LOCALDB__;
   bindEvents();
   if(!db){ setSync(false,'只读预览（未连接数据源）'); refreshAll(); return; }
+  loadAiConfig();
   setSync(true,'已连接 · 同步中');
   db.onUpdated(function(){ loadAll().then(refreshAll); });
+  /* 打开即自动同步：抓所有产品净值+汇率，抓完再重载显示，保证「改」和汇总都是最新。
+     若桌面 App 启动那次刚抓过（server 端 10 分钟内），后端会快速返回，不会重复外网请求。 */
+  var bootSync=function(){
+    return db.syncAll().then(function(r){
+      LAST_SYNC=r;  /* 记住自动同步结果，点「结果」可随时查看 */
+      return loadAll().then(function(){ refreshAll(); });
+    }).catch(function(){});
+  };
   loadAll().then(function(){
-    refreshAll(); setSync(true,'已同步 · '+STORE.assets.length+' 项');
-    /* 启动兜底：若从未获取过汇率则自动抓一次；桌面 App 已在启动时同步过则跳过 */
-    if(!STORE.rate.some(function(r){ return r[F.rRate]; })){
-      db.refreshRate().then(function(r){ if(r.ok){ loadAll().then(refreshAll); } });
-    }
+    refreshAll();
+    if(AUTO_SYNCED){ setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }
+    AUTO_SYNCED=true;
+    setSync(true,'自动同步中…');
+    bootSync().then(function(){ setSync(true,'已同步 · '+STORE.assets.length+' 项'); });
   }).catch(function(){ setSync(false,'加载失败，请刷新'); });
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);
