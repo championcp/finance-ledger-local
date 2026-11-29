@@ -11,6 +11,8 @@
 对外接口：
 - public_config() / save_config()：配置读写（密钥脱敏回传、推荐参数回传）
 - advise(payload)：生成建议，返回 dict（含 candidates / ai / prefs / error）
+- save_last() / load_last()：最后一次建议的本机缓存（只存结果与标签映射，
+  不含备注/持仓原始明细），供页面重开后恢复；文件在 data/ 下已 gitignore
 
 推荐参数：统一放在 PREF_SPEC 规格表里（当前只有 maxRisk）。以后新增参数
 只需加一项规格 + 前端加一个控件，配置读写与校验自动覆盖。
@@ -27,6 +29,7 @@ import urllib.parse
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 CONFIG_PATH = os.path.join(DATA_DIR, "ai_config.json")
+LAST_PATH = os.path.join(DATA_DIR, "ai_last_advice.json")   # 最后一次建议（本机缓存）
 
 DEFAULT_MODEL = "deepseek-chat"
 DEFAULT_ENDPOINT = "https://api.deepseek.com/chat/completions"
@@ -37,6 +40,28 @@ FUND_PAGE = "https://fund.eastmoney.com/%s.html"
 CACHE_TTL = 3600          # 候选产品缓存 1 小时，避免频繁请求公开页面
 HTTP_TIMEOUT = 20
 LLM_TIMEOUT = 90
+
+# 系统提示词默认值：可在「设置 → AI 设置」里改写，调整推荐口径不必改代码。
+# {{MAX_RISK}} 是运行时占位符，生成建议时替换为当前选择的风险等级上限；
+# 其余规则作为普通文本保存，使用者可按需增删。空配置一律回退到这份默认。
+DEFAULT_SYSTEM_PROMPT = (
+    "你是谨慎的家庭理财顾问，服务于使用者本人的本地台账。\n"
+    "严格规则：\n"
+    "1) 只依据给定持仓摘要和候选产品清单分析，禁止编造清单外的产品名称、代码或收益率；\n"
+    "2) 候选清单里的收益率是公开页面历史数据，要提醒不代表未来收益；\n"
+    "3) 不承诺保本或确定收益，不给具体买入价位；\n"
+    "4) 持仓摘要含产品名称和机构等公开信息，但绝不含使用者填写的备注；不要追问身份或索取私人信息；\n"
+    "5) 优先推荐可以在银行渠道（手机银行、银行柜台或银行代销）购买的理财产品："
+    "在收益和风险相近时优先选择银行系或银行代销的产品，并在理由里点明购买渠道；"
+    "无法确认渠道时提醒使用者向销售机构核实，不得编造“银行可买”的结论；\n"
+    "6) 只输出 JSON，不要 Markdown 或解释性前后缀；\n"
+    "7) 字符串中的英文双引号必须转义，或直接用中文引号，禁止出现未转义的 ASCII 引号；\n"
+    "8) 推荐产品风险等级上限：{{MAX_RISK}}；候选清单已按此过滤，禁止推荐超过该等级的产品；"
+    "等级是按产品类型保守估算的，必须提醒使用者以销售机构披露为准；\n"
+    "9) 对已过期或 30 天内到期的持仓，必须逐笔在 maturityDecisions 中给出明确决策："
+    "decision 只能是「续期」「换产品」「赎回」之一；换产品时 alternativeCode 必须从 candidates 里选；"
+    "理由要对比当前年化、候选收益、风险等级与到期时间；没有到期日或超过 30 天才到期的不要写进来。"
+)
 
 # 推荐参数规格：新增参数只在这里加一项，前端加一个控件即可；
 # 配置的默认、校验、回传都会自动覆盖，不必再改 advise() 的骨架。
@@ -71,7 +96,7 @@ def _normalize_prefs(raw):
 
 def load_config():
     cfg = {"api_key": "", "model": DEFAULT_MODEL, "endpoint": DEFAULT_ENDPOINT,
-           "prefs": dict(DEFAULT_PREFS)}
+           "prefs": dict(DEFAULT_PREFS), "systemPrompt": DEFAULT_SYSTEM_PROMPT}
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             obj = json.load(f)
@@ -79,6 +104,7 @@ def load_config():
             if obj.get(k):
                 cfg[k] = str(obj[k]).strip()
         cfg["prefs"] = _normalize_prefs(obj.get("prefs"))
+        cfg["systemPrompt"] = str(obj.get("systemPrompt") or "").strip() or DEFAULT_SYSTEM_PROMPT
     except (OSError, ValueError, TypeError):
         pass
     # 环境变量优先级更高，便于不把密钥写进文件
@@ -93,12 +119,14 @@ def public_config():
     key = cfg["api_key"]
     masked = (key[:4] + "*" * max(0, len(key) - 8) + key[-4:]) if len(key) > 10 else ("*" * len(key))
     return {"configured": bool(key), "model": cfg["model"], "endpoint": cfg["endpoint"],
-            "maskedKey": masked, "prefs": cfg["prefs"], "prefSpec": PREF_SPEC}
+            "maskedKey": masked, "prefs": cfg["prefs"], "prefSpec": PREF_SPEC,
+            "systemPrompt": cfg["systemPrompt"], "defaultSystemPrompt": DEFAULT_SYSTEM_PROMPT}
 
 
-def save_config(api_key=None, model="", endpoint="", prefs=None):
+def save_config(api_key=None, model="", endpoint="", prefs=None, system_prompt=None):
     """api_key=None 表示不改动密钥；空字符串表示清除；'****' 视为未修改。
-    prefs 支持部分更新，未提供的参数沿用原值。"""
+    prefs 支持部分更新，未提供的参数沿用原值。
+    system_prompt=None 表示不改动；空字符串表示恢复默认；其余为自定义文本。"""
     os.makedirs(DATA_DIR, exist_ok=True)
     cfg = load_config()
     model = str(model or "").strip() or DEFAULT_MODEL
@@ -117,6 +145,9 @@ def save_config(api_key=None, model="", endpoint="", prefs=None):
             if prefs.get(k) in spec["options"]:
                 merged[k] = prefs[k]
         cfg["prefs"] = merged
+    if system_prompt is not None:
+        # 空文本回退默认，避免提示词被清空后模型失去约束
+        cfg["systemPrompt"] = str(system_prompt).strip()[:8000] or DEFAULT_SYSTEM_PROMPT
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     try:
@@ -124,6 +155,65 @@ def save_config(api_key=None, model="", endpoint="", prefs=None):
     except OSError:
         pass
     return public_config()
+
+
+# ---------------------------------------------------------------- 建议缓存
+# 只落盘渲染所需的结果与"编号→产品名"映射，不写备注、不写原始持仓明细。
+# 即使文件被误读，也不会泄露使用者填写的私人备注。
+_LAST_SAFE_KEYS = ("summary", "findings", "actions", "maturityDecisions",
+                   "alternatives", "risks")
+
+
+def save_last(payload):
+    """保存最后一次建议。payload = {res, labels, owner, at}，仅保留白名单字段。"""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    res = payload.get("res") if isinstance(payload, dict) else None
+    res = res if isinstance(res, dict) else {}
+    ai = res.get("ai") if isinstance(res.get("ai"), dict) else {}
+    clean_ai = {}
+    for k in _LAST_SAFE_KEYS:
+        if k in ai:
+            clean_ai[k] = ai[k]
+    labels = payload.get("labels") if isinstance(payload.get("labels"), dict) else {}
+    # 标签只保留 "H编号 -> 产品名" 的字符串，杜绝夹带备注等复杂结构
+    clean_labels = {}
+    for k, v in labels.items():
+        if re.match(r"^H\d{1,3}$", str(k)) and isinstance(v, str):
+            clean_labels[str(k)] = v[:120]
+    obj = {
+        "at": str(payload.get("at") or res.get("at") or "")[:32],
+        "owner": str(payload.get("owner") or "汇总")[:60],
+        "ok": bool(res.get("ok")),
+        "prefs": res.get("prefs") if isinstance(res.get("prefs"), dict) else {},
+        "errors": [str(x) for x in (res.get("errors") or [])][:10],
+        "dataAt": str(res.get("dataAt") or "")[:32],
+        "candidates": [{k: x.get(k) for k in
+                        ("code", "name", "type", "risk", "riskNote", "yieldLabel",
+                         "date", "source", "sourceName") if k in x}
+                       for x in (res.get("candidates") or [])
+                       if isinstance(x, dict)][:20],
+        "ai": clean_ai,
+        "labels": clean_labels,
+    }
+    with open(LAST_PATH, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+    try:
+        os.chmod(LAST_PATH, 0o600)
+    except OSError:
+        pass
+    return {"saved": True, "at": obj["at"]}
+
+
+def load_last():
+    """读取本机缓存的最后一次建议；损坏或不存在时返回 {"last": None}。"""
+    try:
+        with open(LAST_PATH, encoding="utf-8") as f:
+            obj = json.load(f)
+        if isinstance(obj, dict) and obj.get("at"):
+            return {"last": obj}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {"last": None}
 
 
 # ---------------------------------------------------------------- 抓候选产品
@@ -407,23 +497,17 @@ def _assert_no_private_fields(payload):
             raise ValueError("检测到不允许外传的私人字段，已中止请求")
 
 
+def _render_system_prompt(cfg, payload):
+    """渲染系统提示词：配置文本原样使用，只替换内置占位符。
+    {{MAX_RISK}} 与推荐参数联动，改提示词时不必手动同步风险等级。"""
+    tpl = str((cfg or {}).get("systemPrompt") or "").strip() or DEFAULT_SYSTEM_PROMPT
+    max_risk = str(((payload or {}).get("prefs") or {}).get("maxRisk") or "R5")
+    return tpl.replace("{{MAX_RISK}}", max_risk)
+
+
 def _call_llm(payload, cfg):
     _assert_no_private_fields(payload)
-    system = (
-        "你是谨慎的家庭理财顾问，服务于使用者本人的本地台账。\n"
-        "严格规则：1) 只依据给定持仓摘要和候选产品清单分析，禁止编造清单外的产品名称、代码或收益率；"
-        "2) 候选清单里的收益率是公开页面历史数据，要提醒不代表未来收益；"
-        "3) 不承诺保本或确定收益，不给具体买入价位；"
-        "4) 持仓摘要含产品名称和机构等公开信息，但绝不含使用者填写的备注；不要追问身份或索取私人信息；"
-        "5) 只输出 JSON，不要 Markdown 或解释性前后缀；"
-        "6) 字符串中的英文双引号必须转义，或直接用中文引号，禁止出现未转义的 ASCII 引号；"
-        "7) 推荐产品风险等级上限：" + str((payload.get("prefs") or {}).get("maxRisk", "R5")) +
-        "；候选清单已按此过滤，禁止推荐超过该等级的产品；等级是按产品类型保守估算的，"
-        "必须提醒使用者以销售机构披露为准；"
-        "8) 对已过期或 30 天内到期的持仓，必须逐笔在 maturityDecisions 中给出明确决策："
-        "decision 只能是「续期」「换产品」「赎回」之一；换产品时 alternativeCode 必须从 candidates 里选；"
-        "理由要对比当前年化、候选收益、风险等级与到期时间；没有到期日或超过 30 天才到期的不要写进来。"
-    )
+    system = _render_system_prompt(cfg, payload)
     user = json.dumps({
         "说明": "持仓编号对应使用者自己的资产；alternatives 必须从 candidates 中选取，code 必须原样返回；"
              "maturityDecisions 只列已过期或 30 天内到期的持仓，其余不要写。",

@@ -311,6 +311,14 @@ tr.rowclick.open{background:#eef4ff}
         <div class="field"><label>接口地址（可选）</label><input id="aiEndpoint" type="text" placeholder="https://api.deepseek.com/chat/completions"></div>
       </div>
       <div class="form-grid" id="aiPrefFields" style="margin-top:8px"></div>
+      <div class="field" style="margin-top:10px">
+        <label>推荐提示词（系统规则）</label>
+        <textarea id="aiSystemPrompt" rows="12" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:12px;line-height:1.6;padding:8px"></textarea>
+        <div class="hint">调整推荐口径只改这里，不用改代码。<code>{{MAX_RISK}}</code> 会替换成当前风险等级上限；清空后保存即恢复默认。提示词只保存在本机。</div>
+      </div>
+      <div class="acts" style="margin-top:6px">
+        <button class="btn ghost" id="aiPromptReset">恢复默认提示词</button>
+      </div>
       <div class="hint" id="aiConfigMeta" style="margin:8px 0 4px"></div>
       <div class="acts" style="margin-top:10px">
         <button class="btn primary" id="aiConfigSave">保存 AI 设置</button>
@@ -348,7 +356,9 @@ tr.rowclick.open{background:#eef4ff}
     syncAll:function(opt){ return post('/sync-all',{force:!!(opt&&opt.force)}); },
     aiConfig:function(){ return fetch(API+'/ai/config').then(function(r){return r.json();}); },
     aiSaveConfig:function(body){ return post('/ai/config',body); },
-    aiAdvice:function(body){ return post('/ai/advice',body); }
+    aiAdvice:function(body){ return post('/ai/advice',body); },
+    aiLast:function(){ return fetch(API+'/ai/last').then(function(r){return r.json();}); },
+    aiSaveLast:function(body){ return post('/ai/last',body); }
   };
 })();
 </script>
@@ -361,6 +371,7 @@ var DB_SNAPSHOT = 'Epene6sRljkIPqp7deopV8';
 var DB_AUDIT    = 'hpr7iAwVjW4B1yUKR4Iym9';
 var DB_RATE     = 'L2XpEYpZb71srUm0Jt3fXN';
 var DB_OWNERS   = 'oWnErSd1cT00000000000001';
+var DB_TREND    = 'TrEnDmOnTh00000000000001';
 var DATABASE_ID = DB_ASSETS;
 
 var F = {
@@ -373,6 +384,7 @@ var F = {
   uTime:'时间', uTarget:'操作对象', uAction:'动作', uDetail:'变更详情', uWho:'操作人',
   rCurrency:'币种', rRate:'兑人民币汇率', rUpdate:'更新日期',
   rSource:'数据来源', rQuoteTime:'牌价时间',
+  gMonth:'月份', gOwner:'归属人', gAsset:'总资产', gAt:'记录时间',
   oName:'归属人', oId:'归属人ID'
 };
 
@@ -408,7 +420,7 @@ function cashIn(assetName, periodId){ return cashSum(assetName, TXN_CASH_IN, per
 function cashOut(assetName, periodId){ return cashSum(assetName, TXN_CASH_OUT, periodId); }
 
 var db = null;
-var STORE = { assets:[], txn:[], snapshot:[], audit:[], rate:[], owners:[] };
+var STORE = { assets:[], txn:[], snapshot:[], audit:[], rate:[], owners:[], trend:[] };
 var DEFAULT_RATE = {'美元':7.25, '港币':0.93};
 var OPERATOR = '本人';
 var EXPANDED = null;
@@ -501,9 +513,9 @@ function loadAll(){
   if(!db) return Promise.resolve();
   return Promise.all([
     queryAll(DB_ASSETS), queryAll(DB_TXN), queryAll(DB_SNAPSHOT),
-    queryAll(DB_AUDIT), queryAll(DB_RATE), queryAll(DB_OWNERS)
+    queryAll(DB_AUDIT), queryAll(DB_RATE), queryAll(DB_OWNERS), queryAll(DB_TREND)
   ]).then(function(rs){
-    STORE.assets=rs[0]; STORE.txn=rs[1]; STORE.snapshot=rs[2]; STORE.audit=rs[3]; STORE.rate=rs[4]; STORE.owners=rs[5];
+    STORE.assets=rs[0]; STORE.txn=rs[1]; STORE.snapshot=rs[2]; STORE.audit=rs[3]; STORE.rate=rs[4]; STORE.owners=rs[5]; STORE.trend=rs[6];
     /* 当前页签(ID)若已不存在则回到汇总 */
     if(CUR_OWNER!=='汇总' && !ownerById(CUR_OWNER)) CUR_OWNER='汇总';
   });
@@ -763,20 +775,66 @@ function dueList(owner){
   });
   return out;
 }
-function trendData(owner){
-  var m={};
-  var scope=(owner||CUR_OWNER);
-  var nm=nameOwnerMap();
-  STORE.snapshot.forEach(function(r){
-    var d=d10(r[F.sDate]); if(!d) return;
-    if(scope!=='汇总'){
-      var aname=selOf(r,F.sAsset);
-      /* 快照按资产名称归属；已归档/改名的资产查不到映射则不计入个人视图 */
-      if(nm[aname]!==scope) return;
-    }
-    m[d]=(m[d]||0)+toCNY(r[F.sValue], selOf(r,F.sCurrency));
+/* 月度资产走势：只存「某月 × 某归属人 → 总资产」一条，同步时先删后增，
+   不再逐笔累加快照（旧快照会重复记录，导致纵轴虚高）。 */
+function monthKey(){
+  var d=new Date();
+  function p(n){return n<10?'0'+n:''+n;}
+  return d.getFullYear()+'-'+p(d.getMonth()+1);
+}
+function recordTrend(){
+  if(!db) return Promise.resolve();
+  var month=monthKey(), at=nowStr();
+  var scopes=['汇总'];
+  STORE.owners.forEach(function(o){ var id=ownerIdOf(o); if(id && scopes.indexOf(id)<0) scopes.push(id); });
+  /* 从库里实时读当月旧记录再删（不依赖 STORE 缓存），保证连续/并发触发也幂等 */
+  return queryAll(DB_TREND).then(function(all){
+    var old=all.filter(function(r){ return txtOf(r,F.gMonth)===month; });
+    var chain=Promise.resolve();
+    old.forEach(function(r){
+      chain=chain.then(function(){ return db.deleteRecord({databaseId:DB_TREND,recordId:rid(r)}).catch(function(){}); });
+    });
+    scopes.forEach(function(scope){
+      chain=chain.then(function(){
+        var pv={};
+        pv[F.gMonth]={text:month};
+        pv[F.gOwner]={text:scope};
+        pv[F.gAsset]={number:Math.round(calcTotals(scope).asset*100)/100};
+        pv[F.gAt]={text:at};
+        return db.addRecord({databaseId:DB_TREND,properties:pv}).catch(function(){});
+      });
+    });
+    return chain;
   });
-  return Object.keys(m).sort().map(function(d){return {d:d,v:m[d]};});
+}
+/* 走势按「资金持有时间」而非登记时间：每笔资产从它的购买日起计入，
+   纵轴 = 截至该月已买入资产按当前市值的合计（折人民币，排除负债与已结清）。
+   系统只存当前市值、不存历史每日市值，所以这条线反映的是资金随时间投入累积
+   的过程，不是历史真实市值波动；口径在图上明示。
+   trend 表仍保留每次同步的月度快照写入，作为将来进行时对照的数据积累。 */
+function trendData(owner){
+  var scope=(owner||CUR_OWNER), thisMonth=monthKey();
+  var add={};   /* 购买月 -> 该月新买入资产的当前市值 */
+  STORE.assets.forEach(function(r){
+    if(isArchived(r) || !inOwnerScope(r,scope) || isLiab(selOf(r,F.aCat))) return;
+    var buy=d10(r[F.aBuyDate]), m=buy?buy.slice(0,7):'';
+    if(!/^\d{4}-\d{2}$/.test(m)) m=thisMonth;  /* 未填购买日：归入当前月，保证末端与汇总自洽 */
+    var v=toCNY(r[F.aMarket], selOf(r,F.aCurrency));
+    add[m]=(add[m]||0)+v;
+  });
+  var keys=Object.keys(add).sort();
+  if(!keys.length) return [];
+  /* 从最早购买月铺到当前月，中间无新增的月份沿用累计（阶梯曲线） */
+  var first=keys[0], y=parseInt(first.slice(0,4),10), mo=parseInt(first.slice(5,7),10);
+  var cy=parseInt(thisMonth.slice(0,4),10), cm=parseInt(thisMonth.slice(5,7),10);
+  var out=[], running=0, guard=0;
+  while((y<cy || (y===cy && mo<=cm)) && guard++<600){
+    var key=y+'-'+(mo<10?'0'+mo:''+mo);
+    running += (add[key]||0);
+    out.push({d:key, v:Math.round(running*100)/100});
+    mo++; if(mo>12){ mo=1; y++; }
+  }
+  return out;
 }
 function buildAdvice(owner){
   var scope=owner||CUR_OWNER;
@@ -878,7 +936,7 @@ function renderTrend(){
   var box=document.getElementById('trendBox');
   if(!box) return;
   var data=trendData(CUR_OWNER);
-  if(data.length<2){ box.innerHTML='<div class="empty">记录两期以上市值后显示走势（改动金额会自动记录）</div>'; return; }
+  if(data.length<2){ box.innerHTML='<div class="empty">按购买日铺开资产走势：目前登记的资产都在同一买入月份，补上更早的购买日后即可看到资金随持有时间的累积曲线。</div>'; return; }
   var W=640,H=200,pad=36;
   var vals=data.map(function(x){return x.v;});
   var min=Math.min.apply(null,vals), max=Math.max.apply(null,vals);
@@ -894,14 +952,17 @@ function renderTrend(){
   var dots=pts.map(function(p){return '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.5" fill="#2563eb"/>';}).join('');
   var labels=pts.map(function(p,i){
     if(data.length>6 && i%Math.ceil(data.length/6)!==0 && i!==data.length-1) return '';
-    return '<text x="'+p[0].toFixed(1)+'" y="'+(H-10)+'" font-size="10" text-anchor="middle" fill="#6b7280">'+esc(p[2].d.slice(5))+'</text>';
+    return '<text x="'+p[0].toFixed(1)+'" y="'+(H-10)+'" font-size="10" text-anchor="middle" fill="#6b7280">'+esc(p[2].d)+'</text>';
   }).join('');
   box.innerHTML='<svg width="100%" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet">'+
     '<line x1="'+pad+'" y1="'+(H-pad)+'" x2="'+(W-pad)+'" y2="'+(H-pad)+'" stroke="#e5e7eb"/>'+
     '<path d="'+area+'" fill="rgba(37,99,235,.10)"/>'+
     '<path d="'+line+'" fill="none" stroke="#2563eb" stroke-width="2.5"/>'+dots+labels+
     '<text x="2" y="14" font-size="10" fill="#6b7280">'+money(max)+'</text>'+
-    '<text x="2" y="'+(H-pad)+'" font-size="10" fill="#6b7280">'+money(min)+'</text></svg>';
+    '<text x="2" y="'+(H-pad)+'" font-size="10" fill="#6b7280">'+money(min)+'</text></svg>'+
+    '<div class="hint" style="margin-top:6px">横轴为购买月份（从最早买入到本月）；纵轴为「截至该月已买入资产」的当前市值合计，按持有时间累积。'+
+    '系统只保存当前市值、不存历史市值，故此线反映资金随时间的投入累积，非历史净值波动；'+
+    '末端与上方总资产一致（¥'+num(data[data.length-1].v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+', 未含负债）。</div>';
 }
 function renderAdvice(){
   document.getElementById('adviceBox').innerHTML='<ul>'+buildAdvice(CUR_OWNER).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
@@ -940,6 +1001,28 @@ function renderAiLocal(){
   box.innerHTML=lines.length
     ? '<div class="remind">'+lines.map(function(x){return '· '+esc(x);}).join('<br>')+'</div>'
     : '<div class="hint">本机快速检查：暂未发现明显闲置或低收益项目，仍可点按钮让 AI 细看。</div>';
+}
+/* 恢复本机缓存的最后一次建议：标签映射与结果一起恢复，否则对象列只剩 H1/H2。
+   缓存文件由后端白名单落盘，不含备注；读取失败静默忽略，不影响其他功能。 */
+function restoreAiResult(){
+  if(!db) return;
+  db.aiLast().then(function(o){
+    var last=o&&o.last; if(!last) return;
+    var box=document.getElementById('aiResultBox'); if(!box) return;
+    /* 已有新建议正在生成时不覆盖 */
+    if(AI_BUSY || !box.innerHTML.match(/还没有生成建议/)) return;
+    AI_RESULT={ok:last.ok, ai:last.ai, candidates:last.candidates, prefs:last.prefs,
+      errors:last.errors||[], at:last.at, dataAt:last.dataAt, owner:last.owner, restored:true};
+    AI_LABELS=last.labels||{};
+    renderAiResult(AI_RESULT);
+  }).catch(function(){});
+}
+function persistAiResult(res){
+  if(!db) return;
+  try{
+    db.aiSaveLast({res:res, labels:AI_LABELS, owner:CUR_OWNER,
+      at:res.at||nowStr()}).catch(function(){});
+  }catch(e){}
 }
 function renderAiResult(res){
   var box=document.getElementById('aiResultBox'); if(!box) return;
@@ -998,6 +1081,8 @@ function renderAiResult(res){
   if(!h) h='<div class="empty">没有拿到建议，请检查配置后重试。</div>';
   h+='<div class="gain-note" style="margin-top:10px">'+esc(AI_DISCLAIMER)+'</div>';
   if(res && res.dataAt) h+='<div class="hint">公开产品数据时间：'+esc(res.dataAt)+' · 建议生成：'+esc(res.at||'')+'</div>';
+  if(res && (res.restored || res.owner)) h+='<div class="hint">这是本机保存的上次建议'+
+    (res.owner?('（'+esc(res.owner)+'）'):'')+'，仅作留存；如需按最新持仓分析请重新点「生成建议」。</div>';
   box.innerHTML=h;
 }
 function generateAiAdvice(){
@@ -1006,23 +1091,40 @@ function generateAiAdvice(){
   var btn=document.getElementById('aiAdviceBtn'), box=document.getElementById('aiResultBox');
   var old=btn.textContent; btn.disabled=true; btn.textContent='分析中…';
   box.innerHTML='<div class="empty">正在读取本机数据、抓取公开产品并请求模型，约需几十秒…</div>';
+  function keepPrevious(msg){
+    /* 生成失败/返回无效结果时保留上一次有效建议，不清空；仅在上方附加提示 */
+    if(AI_RESULT && AI_RESULT.ok && (AI_RESULT.ai || (AI_RESULT.candidates&&AI_RESULT.candidates.length))){
+      renderAiResult(AI_RESULT);
+      box.insertAdjacentHTML('afterbegin','<div class="remind">'+esc(msg)+'（下方为上一次建议）</div>');
+    } else box.innerHTML='<div class="remind">'+esc(msg)+'</div>';
+  }
   db.aiAdvice(aiPayload()).then(function(res){
-    AI_RESULT=res; renderAiResult(res);
+    /* 服务出错时 fetch 不抛异常，返回的是非 JSON 对象；此时保留旧建议 */
+    if(!res || typeof res!=='object' || (!res.ok && !res.ai)){
+      keepPrevious('本次生成失败（服务未返回有效结果），已保留上次建议');
+      toast('生成失败，请看结果区说明',false);
+      AI_BUSY=false; btn.disabled=false; btn.textContent=old; return;
+    }
+    AI_RESULT=res; renderAiResult(res); persistAiResult(res);
     toast(res.ok?'AI 建议已生成':'生成失败，请看结果区说明',res.ok);
     AI_BUSY=false; btn.disabled=false; btn.textContent=old;
   },function(e){
-    box.innerHTML='<div class="remind">请求失败：'+esc(e&&e.message?e.message:e)+'</div>';
+    keepPrevious('请求失败：'+(e&&e.message?e.message:e));
     toast('请求失败',false);
     AI_BUSY=false; btn.disabled=false; btn.textContent=old;
   });
 }
 function aiPrefText(v){ return v==='R5'?'不限':(v||'R5'); }
+var AI_DEFAULT_PROMPT='';
 function loadAiConfig(){
   if(!db) return;
   db.aiConfig().then(function(c){
     var k=document.getElementById('aiApiKey'), m=document.getElementById('aiModel'), ep=document.getElementById('aiEndpoint');
     k.value=''; k.placeholder=c.configured?('已保存 '+c.maskedKey+'，留空不改'):'粘贴 API Key（如 DeepSeek）';
     m.value=c.model||'deepseek-chat'; ep.value=c.endpoint||'';
+    AI_DEFAULT_PROMPT=c.defaultSystemPrompt||'';
+    var sp=document.getElementById('aiSystemPrompt');
+    if(sp) sp.value=c.systemPrompt||AI_DEFAULT_PROMPT;
     /* 推荐参数控件由后端规格表生成：以后新增参数不用改前端 */
     var prefs=c.prefs||{}, spec=c.prefSpec||{}, pf=document.getElementById('aiPrefFields'), hh='';
     Object.keys(spec).forEach(function(key){
@@ -1034,9 +1136,11 @@ function loadAiConfig(){
     if(pf) pf.innerHTML=hh;
     var pn=document.getElementById('aiPrefNote');
     if(pn) pn.textContent='推荐风险上限：'+aiPrefText(prefs.maxRisk);
-    document.getElementById('aiConfigMeta').textContent=c.configured
+    var promptNote=(c.systemPrompt && c.systemPrompt!==c.defaultSystemPrompt)?'提示词：已自定义':'提示词：默认';
+    var meta=document.getElementById('aiConfigMeta');
+    if(meta) meta.textContent=(c.configured
       ? '密钥已配置（'+c.maskedKey+'），模型：'+c.model+'，推荐风险上限：'+aiPrefText(prefs.maxRisk)
-      : '尚未配置密钥，生成建议时会提示。';
+      : '尚未配置密钥，生成建议时会提示。')+'；'+promptNote;
   }).catch(function(){});
 }
 function saveAiConfig(clear){
@@ -1045,8 +1149,10 @@ function saveAiConfig(clear){
   document.querySelectorAll('#aiPrefFields [data-pref]').forEach(function(el){
     prefs[el.getAttribute('data-pref')]=el.value;
   });
+  var sp=document.getElementById('aiSystemPrompt');
   db.aiSaveConfig({apiKey:key, model:document.getElementById('aiModel').value||'deepseek-chat',
-    endpoint:document.getElementById('aiEndpoint').value||'', prefs:prefs}).then(function(c){
+    endpoint:document.getElementById('aiEndpoint').value||'', prefs:prefs,
+    systemPrompt:sp?sp.value:null}).then(function(c){
     loadAiConfig(); toast(clear?'密钥已清除':'AI 设置已保存到本机',true);
   },function(){ toast('保存失败',false); });
 }
@@ -1315,7 +1421,7 @@ function refreshAll(){
 function afterWrite(){
   hideForm('assetForm');
   closeTxn();
-  loadAll().then(refreshAll);
+  loadAll().then(function(){ return recordTrend(); }).then(function(){ return loadAll(); }).then(refreshAll);
 }
 function setSync(ok,text){
   document.getElementById('syncDot').style.background=ok?'#86efac':'#fca5a5';
@@ -1742,8 +1848,10 @@ function bindEvents(){
     /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」 */
     db.syncAll({force:true}).then(function(r){
       /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照。
-         用 Promise 串起来，确保无论如何都会重读一次。 */
-      return loadAll().then(function(){
+         同步完成后先删后增重写本月走势记录，再重读一次，保证图表用的是最新数据。 */
+      return loadAll().then(function(){ return recordTrend(); })
+        .then(function(){ return loadAll(); })
+        .then(function(){
         refreshAll();
         rnb.textContent=old; rnb.disabled=false;
         LAST_SYNC=r;
@@ -1789,6 +1897,12 @@ function bindEvents(){
   var acs=document.getElementById('aiConfigSave'); if(acs) acs.onclick=function(){ saveAiConfig(false); };
   var acc=document.getElementById('aiConfigClear'); if(acc) acc.onclick=function(){
     askConfirm('清除密钥','确定清除本机保存的模型密钥吗？清空后需要重新填写才能生成建议。',function(){ saveAiConfig(true); });
+  };
+  var apr=document.getElementById('aiPromptReset'); if(apr) apr.onclick=function(){
+    askConfirm('恢复默认提示词','确定用内置默认提示词替换当前自定义内容吗？点「保存 AI 设置」后生效。',function(){
+      var sp=document.getElementById('aiSystemPrompt'); if(sp) sp.value=AI_DEFAULT_PROMPT;
+      toast('已填入默认提示词，点「保存 AI 设置」生效',true);
+    });
   };
   document.getElementById('confirmCancel').onclick=closeConfirm;
   document.getElementById('confirmOk').onclick=function(){ var cb=_confirmCb; closeConfirm(); if(cb) cb(); };
@@ -1941,6 +2055,7 @@ function init(){
   bindEvents();
   if(!db){ setSync(false,'只读预览（未连接数据源）'); refreshAll(); return; }
   loadAiConfig();
+  restoreAiResult();  /* 恢复本机缓存的最后一次建议，页面重开不丢 */
   setSync(true,'已连接 · 同步中');
   db.onUpdated(function(){ loadAll().then(refreshAll); });
   /* 打开即自动同步：抓所有产品净值+汇率，抓完再重载显示，保证「改」和汇总都是最新。
@@ -1948,7 +2063,9 @@ function init(){
   var bootSync=function(){
     return db.syncAll().then(function(r){
       LAST_SYNC=r;  /* 记住自动同步结果，点「结果」可随时查看 */
-      return loadAll().then(function(){ refreshAll(); });
+      return loadAll().then(function(){ return recordTrend(); })
+        .then(function(){ return loadAll(); })
+        .then(function(){ refreshAll(); });
     }).catch(function(){});
   };
   loadAll().then(function(){

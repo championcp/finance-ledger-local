@@ -24,6 +24,7 @@ TABLES = {
     "hpr7iAwVjW4B1yUKR4Iym9": ("audit", "audit.json"),
     "L2XpEYpZb71srUm0Jt3fXN": ("rate", "rate.json"),
     "oWnErSd1cT00000000000001": ("owners", "owners.json"),
+    "TrEnDmOnTh00000000000001": ("trend", "trend.json"),
 }
 ID_TO_TABLE = {k: v[0] for k, v in TABLES.items()}
 TABLE_TO_ID = {v[0]: k for k, v in TABLES.items()}
