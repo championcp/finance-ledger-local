@@ -206,7 +206,24 @@ def api_ai_save_config():
     body = request.json or {}
     return jsonify(ai_advisor.save_config(
         body.get("apiKey"), body.get("model", ""), body.get("endpoint", ""),
-        body.get("prefs")))
+        body.get("prefs"), body.get("systemPrompt")))
+
+
+@app.route("/api/ai/last")
+def api_ai_last():
+    """读取本机缓存的最后一次 AI 建议（页面重开后恢复用）。"""
+    import ai_advisor
+    return jsonify(ai_advisor.load_last())
+
+
+@app.route("/api/ai/last", methods=["POST"])
+def api_ai_save_last():
+    """保存最后一次 AI 建议到本机；只落盘结果与标签映射，不含备注。"""
+    import ai_advisor
+    try:
+        return jsonify(ai_advisor.save_last(request.json or {}))
+    except Exception as e:
+        return jsonify({"saved": False, "error": "%s: %s" % (type(e).__name__, e)}), 500
 
 
 @app.route("/api/ai/advice", methods=["POST"])
