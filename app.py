@@ -205,7 +205,8 @@ def api_ai_save_config():
     import ai_advisor
     body = request.json or {}
     return jsonify(ai_advisor.save_config(
-        body.get("apiKey"), body.get("model", ""), body.get("endpoint", "")))
+        body.get("apiKey"), body.get("model", ""), body.get("endpoint", ""),
+        body.get("prefs")))
 
 
 @app.route("/api/ai/advice", methods=["POST"])

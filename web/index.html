@@ -174,9 +174,10 @@ tr.rowclick.open{background:#eef4ff}
 
   <div class="card" style="margin-top:14px">
     <div class="section-title" style="margin-top:0"><span class="bar"></span>AI 处置建议 <span class="sub">闲置资金 · 收益不佳 · 更好的去处</span></div>
-    <div class="hint" style="margin-bottom:10px">点按钮才会分析，不会自动上传。发出的持仓信息已匿名化（只有分类、金额、年化、持有期），不含产品名称、归属人和机构；候选产品来自公开披露页面，请到销售机构自行核实。</div>
+    <div class="hint" style="margin-bottom:10px">点按钮才会分析，不会自动上传。发出的持仓信息含产品名称、机构等公开信息（用于判断到期处置），<b>绝不包含你自己填写的备注</b>；归属人、产品代码也不外传。候选产品来自公开披露页面，请到销售机构自行核实。</div>
     <div class="toolbar" style="margin-bottom:10px">
       <button class="btn primary" id="aiAdviceBtn">✦ 生成建议</button>
+      <span class="hint" id="aiPrefNote"></span>
       <span class="hint" id="aiMeta"></span>
     </div>
     <div id="aiLocalBox"></div>
@@ -309,6 +310,7 @@ tr.rowclick.open{background:#eef4ff}
         <div class="field"><label>模型</label><input id="aiModel" type="text" placeholder="deepseek-chat"></div>
         <div class="field"><label>接口地址（可选）</label><input id="aiEndpoint" type="text" placeholder="https://api.deepseek.com/chat/completions"></div>
       </div>
+      <div class="form-grid" id="aiPrefFields" style="margin-top:8px"></div>
       <div class="hint" id="aiConfigMeta" style="margin:8px 0 4px"></div>
       <div class="acts" style="margin-top:10px">
         <button class="btn primary" id="aiConfigSave">保存 AI 设置</button>
@@ -919,7 +921,8 @@ function aiPayload(){
     if(due){ var ms=new Date(due+'T00:00:00').getTime(); if(!isNaN(ms)) dueInDays=Math.floor((ms-Date.now())/86400000); }
     AI_LABELS[key]=x.name;
     var ann=annualized(x);
-    return {key:key, category:selOf(r,F.aCat)||'其他', amountCny:Math.round(x.mvCNY*100)/100,
+    return {key:key, name:selOf(r,F.aName)||x.name||'', org:selOf(r,F.aOrg)||'',
+      category:selOf(r,F.aCat)||'其他', amountCny:Math.round(x.mvCNY*100)/100,
       annualPct:(ann===null?null:Math.round(ann*100000)/100000), holdingDays:x.days, dueInDays:dueInDays};
   });
   var cash=(bd['活期']||0)+(bd['货币基金']||0);
@@ -944,6 +947,10 @@ function renderAiResult(res){
   if(res && res.errors && res.errors.length){
     h+='<div class="remind">'+res.errors.map(function(x){return esc(x);}).join('<br>')+'</div>';
   }
+  if(res && res.prefs && res.prefs.maxRisk){
+    h+='<div class="hint" style="margin-bottom:6px">本次推荐风险上限：'+esc(aiPrefText(res.prefs.maxRisk))+
+      '（风险等级按产品类型估算，以销售机构披露为准）</div>';
+  }
   var ai=res&&res.ai;
   if(ai){
     if(ai.summary) h+='<div style="font-weight:700;margin:10px 0 6px">'+esc(ai.summary)+'</div>';
@@ -955,11 +962,22 @@ function renderAiResult(res){
       });
       h+='</tbody></table></div>';
     }
+    if(ai.maturityDecisions&&ai.maturityDecisions.length){
+      h+='<div style="font-weight:700;margin:12px 0 6px">到期决策（已过期 / 30 天内到期）</div>';
+      h+='<div class="scroll"><table class="gain-table"><thead><tr><th>对象</th><th>决策</th><th>依据</th><th>换产品候选</th></tr></thead><tbody>';
+      ai.maturityDecisions.forEach(function(m){
+        h+='<tr><td>'+esc(AI_LABELS[m.key]||m.key)+'</td><td><b>'+esc(m.decision)+'</b></td><td>'+esc(m.reason)+'</td>'+
+          '<td>'+(m.alternativeCode?esc(m.alternativeName||m.alternativeCode):'—')+'</td></tr>';
+      });
+      h+='</tbody></table></div>';
+      h+='<div class="hint">决策仅为方向性判断；起购门槛、赎回到账与费用等条款请向销售机构核实。</div>';
+    }
     if(ai.alternatives&&ai.alternatives.length){
       h+='<div style="font-weight:700;margin:12px 0 6px">可对比的公开产品（请自行核实）</div>';
-      h+='<div class="scroll"><table class="gain-table"><thead><tr><th>产品</th><th>口径 / 日期</th><th>AI 理由</th><th>来源</th></tr></thead><tbody>';
+      h+='<div class="scroll"><table class="gain-table"><thead><tr><th>产品</th><th>风险等级（估算）</th><th>口径 / 日期</th><th>AI 理由</th><th>来源</th></tr></thead><tbody>';
       ai.alternatives.forEach(function(a){
         h+='<tr><td><b>'+esc(a.name)+'</b><br><span class="hint">'+esc(a.code)+' · '+esc(a.type)+'</span></td>'+
+          '<td>'+esc(a.risk||'—')+(a.riskNote?'<br><span class="hint">'+esc(a.riskNote)+'</span>':'')+'</td>'+
           '<td>'+esc(a.yieldLabel)+'<br><span class="hint">'+esc(a.date)+'</span></td>'+
           '<td>'+esc(a.why)+'</td><td><a href="'+esc(a.source)+'" target="_blank" rel="noopener noreferrer">查看原文</a></td></tr>';
       });
@@ -969,9 +987,10 @@ function renderAiResult(res){
   }
   if(res && res.candidates && res.candidates.length){
     h+='<details style="margin-top:10px"><summary class="hint">查看全部 '+res.candidates.length+' 条公开候选产品</summary>'+
-      '<div class="scroll" style="margin-top:6px"><table class="gain-table"><thead><tr><th>产品</th><th>收益口径</th><th>数据日期</th><th>来源</th></tr></thead><tbody>'+
+      '<div class="scroll" style="margin-top:6px"><table class="gain-table"><thead><tr><th>产品</th><th>风险等级（估算）</th><th>收益口径</th><th>数据日期</th><th>来源</th></tr></thead><tbody>'+
       res.candidates.map(function(x){
         return '<tr><td>'+esc(x.name)+'<br><span class="hint">'+esc(x.code)+' · '+esc(x.type)+'</span></td>'+
+          '<td>'+esc(x.risk||'—')+(x.riskNote?'<br><span class="hint">'+esc(x.riskNote)+'</span>':'')+'</td>'+
           '<td>'+esc(x.yieldLabel)+'</td><td>'+esc(x.date)+'</td>'+
           '<td><a href="'+esc(x.source)+'" target="_blank" rel="noopener noreferrer">查看原文</a></td></tr>';
       }).join('')+'</tbody></table></div></details>';
@@ -997,21 +1016,37 @@ function generateAiAdvice(){
     AI_BUSY=false; btn.disabled=false; btn.textContent=old;
   });
 }
+function aiPrefText(v){ return v==='R5'?'不限':(v||'R5'); }
 function loadAiConfig(){
   if(!db) return;
   db.aiConfig().then(function(c){
     var k=document.getElementById('aiApiKey'), m=document.getElementById('aiModel'), ep=document.getElementById('aiEndpoint');
     k.value=''; k.placeholder=c.configured?('已保存 '+c.maskedKey+'，留空不改'):'粘贴 API Key（如 DeepSeek）';
     m.value=c.model||'deepseek-chat'; ep.value=c.endpoint||'';
+    /* 推荐参数控件由后端规格表生成：以后新增参数不用改前端 */
+    var prefs=c.prefs||{}, spec=c.prefSpec||{}, pf=document.getElementById('aiPrefFields'), hh='';
+    Object.keys(spec).forEach(function(key){
+      var s=spec[key]||{}, val=prefs[key]||s.default||'', opts=s.options||[];
+      hh+='<div class="field"><label>'+esc(s.label||key)+'</label><select data-pref="'+esc(key)+'">'+
+        opts.map(function(o){ return '<option value="'+esc(o)+'"'+(o===val?' selected':'')+'>'+esc(o)+'</option>'; }).join('')+
+        '</select>'+(s.hint?'<div class="hint">'+esc(s.hint)+'</div>':'')+'</div>';
+    });
+    if(pf) pf.innerHTML=hh;
+    var pn=document.getElementById('aiPrefNote');
+    if(pn) pn.textContent='推荐风险上限：'+aiPrefText(prefs.maxRisk);
     document.getElementById('aiConfigMeta').textContent=c.configured
-      ? '密钥已配置（'+c.maskedKey+'），模型：'+c.model : '尚未配置密钥，生成建议时会提示。';
+      ? '密钥已配置（'+c.maskedKey+'），模型：'+c.model+'，推荐风险上限：'+aiPrefText(prefs.maxRisk)
+      : '尚未配置密钥，生成建议时会提示。';
   }).catch(function(){});
 }
 function saveAiConfig(clear){
   if(!db) return;
-  var key=clear?'':(document.getElementById('aiApiKey').value||null);
+  var key=clear?'':(document.getElementById('aiApiKey').value||null), prefs={};
+  document.querySelectorAll('#aiPrefFields [data-pref]').forEach(function(el){
+    prefs[el.getAttribute('data-pref')]=el.value;
+  });
   db.aiSaveConfig({apiKey:key, model:document.getElementById('aiModel').value||'deepseek-chat',
-    endpoint:document.getElementById('aiEndpoint').value||''}).then(function(c){
+    endpoint:document.getElementById('aiEndpoint').value||'', prefs:prefs}).then(function(c){
     loadAiConfig(); toast(clear?'密钥已清除':'AI 设置已保存到本机',true);
   },function(){ toast('保存失败',false); });
 }
