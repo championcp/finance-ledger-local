@@ -400,11 +400,13 @@ var STATUSES = ['持有中','已到期','已赎回','已结清'];
 var CURRENCIES = ['人民币','美元','港币'];
 var CUR_SYM = {'人民币':'¥', '美元':'$', '港币':'HK$'};
 var TXN_DIR = {'利息':1,'分红':1,'存入':1,'转入':1,'买入':1,'卖出':-1,'取出':-1,'转出':-1,'费用':-1};
-/* 现金流口径：份额/市值由用户登记最新值，记一笔只记流水。
-   卖出/取出/转出/利息/分红 = 已落袋的钱（加进收益）；
-   买入/存入/转入/费用 = 追加投入（加进成本）。 */
+/* 记一笔保存时会按 TXN_DIR 自动联动资产登记金额，现金流口径随之分两类：
+   - 资金搬移（卖出/取出/转出、买入/存入/转入）：市值 ±amt 与落袋/追加 ±amt 相互抵消，收益不变；
+   - 收益成本（利息/分红/费用）：市值已 ±amt，不再计入落袋/追加，避免重复。
+   历史流水没有 mvLinked 标记，维持原口径，保证老账目收益不变。 */
 var TXN_CASH_IN  = {'卖出':1,'取出':1,'转出':1,'利息':1,'分红':1};
 var TXN_CASH_OUT = {'买入':1,'存入':1,'转入':1,'费用':1};
+function isCashViaMarket(type){ return type==='利息'||type==='分红'||type==='费用'; }
 /* 流水按期次归属：一条资产记录 = 一期。优先用 tPeriod(=record_id) 精确匹配；
    旧数据没有 tPeriod 时回退按资产名匹配（兼容历史流水）。 */
 function cashSum(assetName, typeMap, periodId){
@@ -413,7 +415,10 @@ function cashSum(assetName, typeMap, periodId){
     var match = periodId
       ? (tp ? tp===periodId : txtOf(r,F.tAsset)===assetName)  /* 本期流水带期次ID；旧流水无ID按名字归入 */
       : (txtOf(r,F.tAsset)===assetName);
-    return match && typeMap[selOf(r,F.tType)];
+    if(!match || !typeMap[selOf(r,F.tType)]) return false;
+    /* 新流水已把金额计入市值，收益成本类不再进现金流，避免重复计算 */
+    if(txtOf(r,'mvLinked')==='1' && isCashViaMarket(selOf(r,F.tType))) return false;
+    return true;
   }).reduce(function(s,r){ return s+num(r[F.tAmount]); },0);
 }
 function cashIn(assetName, periodId){ return cashSum(assetName, TXN_CASH_IN, periodId); }
@@ -1732,10 +1737,10 @@ function updateDirHint(){
     return;
   }
   var t=form.elements.namedItem('tType').value;
-  var inCash = TXN_CASH_IN[t], outCash = TXN_CASH_OUT[t];
-  var hint = inCash ? '这笔钱视为已落袋，会自动计入收益。'
-           : (outCash ? '这笔钱视为追加投入，会自动计入成本。'
-           : '仅记流水，不影响收益。');
+  var dir=TXN_DIR[t]||0;
+  var hint = dir>0 ? '保存后该资产的登记金额会自动增加（净值型同步增加份额）。'
+           : (dir<0 ? '保存后该资产的登记金额会自动扣减（净值型同步减少份额）。'
+           : '仅记流水，不改金额。');
   document.getElementById('txnDirHint').textContent=hint+' 交易日可改（登记晚于实际交易时，请改成真实交易日）。';
 }
 function saveTxn(){
@@ -1752,7 +1757,31 @@ function saveTxn(){
   if(act==='普通记账') return savePlainTxn(rec, g('tType'), amt, date, note);
   return saveMatureTxn(rec, act, amt, date, note, g);
 }
-/* 普通流水：只记一条流水，按期次ID归属，不改份额/市值/本金 */
+/* 普通流水：记一条流水 + 按方向自动联动资产登记金额（见 txnAssetDelta）。
+   资金搬移类同步改市值/份额，收益成本类只改市值/份额且不再进现金流，避免重复。 */
+function txnAssetDelta(rec, type, amt, date){
+  var dir=TXN_DIR[type]||0;
+  if(!dir || amt<=0) return null;
+  var meta=navMeta(rec), isNav=isNavCat(selOf(rec,F.aCat));
+  var oldMv=num(rec[F.aMarket]), delta=dir*amt;
+  var pv={}, note='', newMv;
+  if(isNav && num(meta.share)>0 && num(meta.nav)>0){
+    /* 净值型：按金额÷净值增减份额，市值=份额×净值；不然后续刷新净值会把市值改回去 */
+    var oldShare=num(meta.share), nv=num(meta.nav);
+    var newShare=Math.max(0, +(oldShare+delta/nv).toFixed(6));
+    newMv=+(newShare*nv).toFixed(2);
+    meta.share=String(newShare);
+    pv[F.aNote]={text:JSON.stringify(meta)};
+    note='份额 '+oldShare.toLocaleString('zh-CN')+' → '+newShare.toLocaleString('zh-CN')+'，';
+  } else {
+    /* 余额固定型（活期/存款等）或无份额信息的净值型：直接增减当前金额 */
+    newMv=+(Math.max(0, oldMv+delta)).toFixed(2);
+  }
+  pv[F.aMarket]={number:newMv};
+  pv[F.aUpdate]={date:date||todayStr()};
+  note+=selOf(rec,F.aName)+' '+fmtMoney(oldMv,selOf(rec,F.aCurrency)||'人民币')+' → '+fmtMoney(newMv,selOf(rec,F.aCurrency)||'人民币');
+  return {pv:pv, mv:newMv, note:note};
+}
 function savePlainTxn(rec, type, amt, date, note){
   var name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币', id=rid(rec);
   var pvT={};
@@ -1762,10 +1791,17 @@ function savePlainTxn(rec, type, amt, date, note){
   pvT[F.tAmount]={number:amt};
   pvT[F.tNote]={text:note};
   pvT[F.tPeriod]={text:id};
-  addRecordTo(DB_TXN,pvT,'流水/'+name,type+' '+fmtMoney(amt,cur)+'（交易日 '+date+'）')
-  .then(function(){
+  pvT['mvLinked']={text:'1'};   /* 标记：本次金额已联动市值，收益口径据此去重 */
+  var deltaObj=txnAssetDelta(rec, type, amt, date);
+  var chain=addRecordTo(DB_TXN,pvT,'流水/'+name,type+' '+fmtMoney(amt,cur)+'（交易日 '+date+'）');
+  if(deltaObj){
+    chain=chain.then(function(){
+      return updateRecordIn(DB_ASSETS,id,deltaObj.pv,'资产/'+name,type+' '+fmtMoney(amt,cur)+' 自动联动 · '+deltaObj.note);
+    }).then(function(){ return snapshot(name,deltaObj.mv,cur); });
+  }
+  chain.then(function(){
     EXPANDED=id; afterWrite();
-    var tagged = TXN_CASH_IN[type] ? '（已计入收益）' : (TXN_CASH_OUT[type] ? '（已计入成本）' : '');
+    var tagged = deltaObj ? '，已同步更新登记金额' : '';
     toast('已记一笔：'+type+' '+fmtMoney(amt,cur)+tagged,true);
   }).catch(function(){ setSync(false,'保存失败'); toast('保存失败，请重试',false); });
 }
