@@ -183,6 +183,25 @@ def api_sync_all():
     return jsonify({"ok": True, **out})
 
 
+@app.route("/api/lookup-regcode", methods=["POST"])
+def api_lookup_regcode():
+    """按产品名称反查产品登记编码（中国理财网公开披露信息，无需登录）。
+
+    只读接口：不写库、不改任何资产。用户常只知道产品名不知道 14 位登记编码，
+    靠手查官网很费劲，这里用 getProductList 的 prodName 模糊搜索代查。
+    """
+    keyword = str((request.json or {}).get("keyword", "") or "").strip()
+    if len(keyword) < 2:
+        return jsonify({"ok": False, "msg": "请输入至少 2 个字的产品名称", "items": []})
+    try:
+        import chinawealth_fetch
+    except Exception as e:
+        return jsonify({"ok": False, "msg": "中国理财网模块不可用：%s" % e, "items": []})
+    items = chinawealth_fetch.search_by_name(keyword)
+    msg = "" if items else (chinawealth_fetch.last_error() or "未查到匹配的产品")
+    return jsonify({"ok": bool(items), "msg": msg, "items": items})
+
+
 @app.route("/api/export")
 def api_export():
     """导出登记的资产明细为 Excel（只读，不改数据）。"""

@@ -31,6 +31,11 @@ API = "https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode"
 TIMEOUT = 20
 DEFAULT_ALIAS = {"ZYD3202A": "QQGPJUSDRKI"}
 
+# 单轮同步总时长上限（秒）。中国理财网串行 + 2.5s 间隔 + 重试，产品多时一轮可能
+# 超过一分钟，前端会一直等。超限后剩余产品本轮不再抓取，标为「本轮超时」，
+# 不计入失败——下次同步继续。
+BUDGET_SEC = 75
+
 # 只有净值型产品才做净值抓取；存款/存单/房产/负债等余额固定类没有净值，
 # 即使历史数据里误填了代码或份额，也必须跳过，避免前端一直显示「待更新」。
 NAV_CATS = {"银行理财", "货币基金", "债券基金", "股票基金", "指数基金",
@@ -147,11 +152,12 @@ def today():
     return datetime.date.today().strftime("%Y-%m-%d")
 
 
-def run(verbose=True):
+def run(verbose=True, budget_sec=BUDGET_SEC):
     storage.init_db()
     alias = load_alias()
     assets = storage.query("assets")
     results = []
+    started = time.time()
     for rec in assets:
         name = rec.get("名称", "")
         status = str(rec.get("状态", "") or "").strip()
@@ -163,6 +169,14 @@ def run(verbose=True):
         if cat not in NAV_CATS:
             results.append({"name": name, "status": "skip",
                             "msg": "余额固定类（%s）无净值，已跳过" % (cat or "未分类")})
+            continue
+        # 总时长上限：本轮已超时就不再发起新的外网请求，剩余产品留待下次同步。
+        # 不计入失败——这不是产品本身的问题。
+        elapsed = time.time() - started
+        if budget_sec and elapsed > budget_sec:
+            results.append({"name": name, "status": "skip",
+                            "msg": "本轮同步已用时 %d 秒，超出上限 %d 秒，未抓取；下次同步继续"
+                                   % (elapsed, budget_sec)})
             continue
         code = track_code(rec, alias)
         meta = parse_meta(rec.get("备注", ""))
