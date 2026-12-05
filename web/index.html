@@ -82,6 +82,7 @@ tr.rowclick.open{background:#eef4ff}
 .reglookup:empty{display:none}
 .regmsg{font-size:12px;color:var(--sub);line-height:1.6;padding:2px 0}
 .regmsg.ok{color:#166534}
+.regmsg.err{font-size:13px;color:#b42318;font-weight:600}
 .regitem{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;cursor:pointer;background:#fff}
 .regitem:hover{border-color:#93c5fd;background:#f0f7ff}
 .regname{font-size:13px;color:var(--ink);font-weight:600;line-height:1.4}
@@ -387,7 +388,15 @@ tr.rowclick.open{background:#eef4ff}
     refreshNav:function(){ return post('/refresh-nav',{}); },
     refreshRate:function(){ return post('/refresh-rate',{}); },
     syncAll:function(opt){ return post('/sync-all',{force:!!(opt&&opt.force)}); },
-    lookupRegCode:function(keyword){ return post('/lookup-regcode',{keyword:keyword}); },
+    lookupRegCode:function(keyword){
+      return fetch(API+'/lookup-regcode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:keyword||''})})
+        .then(function(r){
+          /* 404 = 本机服务是旧版本（没这个接口），要说人话，别让用户去查网络 */
+          if(r.status===404) return {ok:false,items:[],msg:'本机服务是旧版本（没有反查接口）。请彻底退出 App 后重新打开。'};
+          if(!r.ok) return {ok:false,items:[],msg:'反查接口异常（HTTP '+r.status+'），请重试'};
+          return r.json();
+        });
+    },
     aiConfig:function(){ return fetch(API+'/ai/config').then(function(r){return r.json();}); },
     aiSaveConfig:function(body){ return post('/ai/config',body); },
     aiAdvice:function(body){ return post('/ai/advice',body); },
@@ -1703,9 +1712,9 @@ function syncAssetFormBySrc(){
    走后端 /api/lookup-regcode（中国理财网公开披露接口），只读不写库。
    候选列表点一下就填进登记编码框；同名产品多时列出净值/日期/发行方供辨别。 */
 function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
-function renderRegLookup(items, msg){
+function renderRegLookup(items, msg, isErr){
   var box=document.getElementById('regLookupBox'); if(!box) return;
-  if(!items||!items.length){ box.innerHTML='<div class="regmsg">'+esc(msg||'未查到匹配的产品')+'</div>'; return; }
+  if(!items||!items.length){ box.innerHTML='<div class="regmsg'+(isErr?' err':'')+'">'+esc(msg||'未查到匹配的产品')+'</div>'; return; }
   box.innerHTML='<div class="regmsg">查到 '+items.length+' 个产品，点一行填入登记编码：</div>'+
     items.map(function(it){
       var nav=it.nav?('净值 '+esc(it.nav)+(it.navDate?'（'+esc(it.navDate)+'）':'')):'暂未披露净值';
@@ -1734,10 +1743,10 @@ function bindRegLookup(){
     var old=btn.textContent; btn.textContent='查询中…'; btn.disabled=true;
     db.lookupRegCode(kw).then(function(r){
       btn.textContent=old; btn.disabled=false;
-      renderRegLookup(r&&r.items, r&&r.msg);
+      renderRegLookup(r&&r.items, r&&r.msg, !(r&&r.ok));
     }).catch(function(){
       btn.textContent=old; btn.disabled=false;
-      renderRegLookup([], '反查失败，请确认本机服务正在运行');
+      renderRegLookup([], '连不上本机服务，请确认 App 正在运行', true);
     });
   };
 }
