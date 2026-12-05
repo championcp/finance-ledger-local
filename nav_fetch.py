@@ -31,10 +31,16 @@ API = "https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode"
 TIMEOUT = 20
 DEFAULT_ALIAS = {"ZYD3202A": "QQGPJUSDRKI"}
 
-# 单轮同步总时长上限（秒）。中国理财网串行 + 2.5s 间隔 + 重试，产品多时一轮可能
-# 超过一分钟，前端会一直等。超限后剩余产品本轮不再抓取，标为「本轮超时」，
+# 单轮同步总时长上限（秒）。中国理财网串行 + 6s 保守间隔 + 重试，产品多时一轮可能
+# 超过两分钟，前端会一直等。超限后剩余产品本轮不再抓取，标为「本轮超时」，
 # 不计入失败——下次同步继续。
-BUDGET_SEC = 75
+BUDGET_SEC = 240
+
+# 产品之间的固定间隔（秒）。实测（2026-12-05）中国理财网在 2.5s 间隔下连续约 7 次请求
+# 就开始返回 code=-1「验证失败」；单靠 chinawealth_fetch 内部的 CALL_GAP 不够，
+# 因为中银/汇丰等其他来源的产品不经过它。这里统一在产品之间留出保守间隔，
+# 宁可一轮慢一点，也不要把来源撞进风控。
+PRODUCT_GAP = 6.0
 
 # 只有净值型产品才做净值抓取；存款/存单/房产/负债等余额固定类没有净值，
 # 即使历史数据里误填了代码或份额，也必须跳过，避免前端一直显示「待更新」。
@@ -152,23 +158,46 @@ def today():
     return datetime.date.today().strftime("%Y-%m-%d")
 
 
-def run(verbose=True, budget_sec=BUDGET_SEC):
+def run(verbose=True, budget_sec=BUDGET_SEC, on_progress=None, gap=PRODUCT_GAP):
+    """跑一轮净值同步。
+
+    on_progress(event)：可选回调，每步推送进度，供前端做逐行「更新中」动画。
+      event = {"phase": "plan"|"item", "index": i, "total": n, "name": ...,
+               "status": "pending"|"fetching"|"ok"|"fail"|"skip", "msg": ...}
+      plan 事件先给出全部待处理产品（status=pending），之后每个产品先发
+      status=fetching，抓完再发最终状态。
+    gap：产品之间的固定间隔（秒），保守值，避免把来源撞进风控。
+    """
     storage.init_db()
     alias = load_alias()
     assets = storage.query("assets")
     results = []
     started = time.time()
-    for rec in assets:
+    total = len(assets)
+
+    def _emit(phase, idx, name, status, msg=""):
+        if on_progress:
+            try:
+                on_progress({"phase": phase, "index": idx, "total": total,
+                             "name": name, "status": status, "msg": msg})
+            except Exception:
+                pass  # 进度回调绝不能影响抓取主流程
+
+    # 先把整轮计划推给前端，让每行立刻进入「等待中」而不是空白
+    _emit("plan", 0, "", "pending")
+    for idx, rec in enumerate(assets):
         name = rec.get("名称", "")
         status = str(rec.get("状态", "") or "").strip()
         if status in ("已结清", "已赎回"):
             results.append({"name": name, "status": "skip",
                             "msg": "历史期次（%s）已归档，跳过净值刷新" % status})
+            _emit("item", idx, name, "skip", results[-1]["msg"])
             continue
         cat = str(rec.get("分类", "") or "").strip()
         if cat not in NAV_CATS:
             results.append({"name": name, "status": "skip",
                             "msg": "余额固定类（%s）无净值，已跳过" % (cat or "未分类")})
+            _emit("item", idx, name, "skip", results[-1]["msg"])
             continue
         # 总时长上限：本轮已超时就不再发起新的外网请求，剩余产品留待下次同步。
         # 不计入失败——这不是产品本身的问题。
@@ -177,6 +206,7 @@ def run(verbose=True, budget_sec=BUDGET_SEC):
             results.append({"name": name, "status": "skip",
                             "msg": "本轮同步已用时 %d 秒，超出上限 %d 秒，未抓取；下次同步继续"
                                    % (elapsed, budget_sec)})
+            _emit("item", idx, name, "skip", results[-1]["msg"])
             continue
         code = track_code(rec, alias)
         meta = parse_meta(rec.get("备注", ""))
@@ -193,6 +223,7 @@ def run(verbose=True, budget_sec=BUDGET_SEC):
         if src == "浙银等其他银行理财" and not has_reg:
             results.append({"name": name, "status": "skip",
                             "msg": "其他银行理财手工维护净值，跳过自动抓取"})
+            _emit("item", idx, name, "skip", results[-1]["msg"])
             continue
         # 中国理财网按登记编码直查不依赖份额代码 / 销售代码（见 fetch_nav_by_reg）。
         # 因此有合法登记编码时，即使净值代码为空也必须放行——否则「只填了登记编码」
@@ -201,11 +232,23 @@ def run(verbose=True, budget_sec=BUDGET_SEC):
         reg_only = has_reg and src in ("浙银等其他银行理财", "")
         if not code and not reg_only:
             results.append({"name": name, "status": "skip", "msg": "未登记净值代码"})
+            _emit("item", idx, name, "skip", "未登记净值代码")
             continue
+
+        # 即将真正发起外网请求：先告诉前端这一行「更新中」，再留出产品间间隔
+        _emit("item", idx, name, "fetching", "")
+        if gap and idx:
+            time.sleep(gap)
+
         nv, nvdate, cur, err = fetch_for(rec, code, meta)
         if nv is None:
-            results.append({"name": name, "status": "fail", "code": code,
-                            "msg": "未取到净值" + ("：" + err if err else "")})
+            # 「暂无净值（上次确认）」是中国理财网记忆期内的零请求短路，
+            # 不是本轮失败——归为 skip，避免列表上出现红色报错。
+            remembered = "暂无净值（上次确认）" in (err or "")
+            results.append({"name": name, "status": "skip" if remembered else "fail",
+                            "code": code,
+                            "msg": ("未取到净值：" + err) if err else "未取到净值"})
+            _emit("item", idx, name, "skip" if remembered else "fail", err or "")
             continue
 
         # 自动抓到的值先存原始字段；只有净值日期严格晚于人工校正日期，才允许成为生效净值
@@ -252,6 +295,8 @@ def run(verbose=True, budget_sec=BUDGET_SEC):
             "old_mv": old_mv, "new_mv": new_mv,
             "msg": ("净值日期未晚于人工校正日期，已保留校正值" if protected else ""),
         })
+        _emit("item", idx, name, "skip" if protected else "ok",
+              results[-1]["msg"] or ("净值 %s（%s）" % (nv, nvdate or "")))
         if verbose:
             prefix = "[PROTECTED]" if protected else "[OK]"
             print("%s %s | %s | 净值 %s → %s (%s) | 市值 %.2f -> %.2f" %

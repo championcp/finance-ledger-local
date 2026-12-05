@@ -126,39 +126,70 @@ def api_refresh_rate():
 _last_sync = {"at": None, "payload": None}
 SYNC_CACHE_SEC = 10  # 10 秒内重复调用直接复用，避免打开网页与手动点击重复抓外网
 
+# 同步进度：给前端做逐行「等待中 / 更新中 / 已更新」动画用。
+# 同步本身放后台线程跑，接口立即返回，前端轮询 /api/sync-progress 取状态。
+_sync_state = {
+    "running": False,
+    "started_at": "",
+    "finished_at": "",
+    "phase": "",          # nav / rate / done
+    "total": 0,
+    "done": 0,
+    "items": [],          # [{"name","status","msg"}]
+}
+_sync_lock = threading.Lock()
+_sync_thread = {"t": None}
 
-@app.route("/api/sync-all", methods=["POST"])
-def api_sync_all():
-    """一键同步：抓取所有产品的净值 + 最新汇率。
-    复用各自的锁防止并发冲突；某一项失败不影响另一项。"""
-    now = datetime.datetime.now()
-    if (force := (request.json or {}).get("force", False)) is False and _last_sync["payload"]:
-        try:
-            age = (now - datetime.datetime.strptime(_last_sync["at"], "%Y-%m-%d %H:%M:%S")).total_seconds()
-            if 0 <= age < SYNC_CACHE_SEC:
-                return jsonify({"ok": True, **_last_sync["payload"], "cached": True})
-        except Exception:
-            pass
 
-    out = {"at": now.strftime("%Y-%m-%d %H:%M:%S")}
+def _progress_reset():
+    with _sync_lock:
+        _sync_state.update({"running": True, "finished_at": "", "phase": "nav",
+                            "total": 0, "done": 0, "items": []})
+        _sync_state["started_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # 用户手动点「立即同步」= 明确要求再试一次：解除熔断与冷却。
-    # 安全性：解除后若仍被风控，第一个产品撞上会立即重新熔断，后续产品零请求短路，
-    # 不会变成 8 个产品逐个去撞接口。
-    if force:
-        try:
-            import chinawealth_fetch
-            chinawealth_fetch.reset_risk_guard()
-        except Exception:
-            pass
 
-    # 净值：全部产品（内部按来源路由，能抓的抓、手工维护的跳过）
-    if not _refresh_lock.acquire(blocking=False):
-        out["nav"] = {"ok": False, "msg": "正在抓取中"}
-    else:
+def _progress_plan(names):
+    with _sync_lock:
+        _sync_state["total"] = len(names)
+        _sync_state["items"] = [{"name": n, "status": "pending", "msg": ""} for n in names]
+
+
+def _progress_item(ev):
+    """nav_fetch 的进度回调：按产品名更新对应行状态。"""
+    with _sync_lock:
+        idx = ev.get("index", 0)
+        items = _sync_state["items"]
+        if ev.get("phase") == "plan":
+            return  # plan 事件只带总数，行清单由调用方预先写入
+        if 0 <= idx < len(items):
+            items[idx]["status"] = ev.get("status", "pending")
+            items[idx]["msg"] = ev.get("msg", "") or ""
+        if ev.get("status") in ("ok", "fail", "skip"):
+            _sync_state["done"] = sum(
+                1 for x in items if x["status"] in ("ok", "fail", "skip"))
+
+
+def _run_sync(force):
+    """后台线程：抓净值 + 汇率，全程更新 _sync_state。"""
+    out = {"at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    try:
+        # 用户手动点「立即同步」= 明确要求再试一次：解除熔断、冷却与「暂无净值」记忆。
+        # 安全性：解除后若仍被风控，第一个产品撞上会立即重新熔断，后续产品零请求短路，
+        # 不会变成 8 个产品逐个去撞接口。
+        if force:
+            try:
+                import chinawealth_fetch
+                chinawealth_fetch.reset_risk_guard()
+                chinawealth_fetch.forget_no_nav()
+            except Exception:
+                pass
+
+        # 净值：全部产品（内部按来源路由，能抓的抓、手工维护的跳过）
         try:
             import nav_fetch
-            rs = nav_fetch.run(verbose=False)
+            import storage as _st
+            _progress_plan([r.get("名称", "") for r in _st.query("assets")])
+            rs = nav_fetch.run(verbose=False, on_progress=_progress_item)
             ok = sum(1 for r in (rs or []) if r.get("status") == "ok")
             fail = sum(1 for r in (rs or []) if r.get("status") == "fail")
             skip = sum(1 for r in (rs or []) if r.get("status") == "skip")
@@ -166,13 +197,11 @@ def api_sync_all():
                           "total": len(rs or []), "results": rs}
         except Exception as e:
             out["nav"] = {"ok": False, "msg": str(e)}
-        finally:
-            _refresh_lock.release()
 
-    # 汇率
-    if not _rate_lock.acquire(blocking=False):
-        out["rate"] = {"ok": False, "msg": "正在抓取中"}
-    else:
+        with _sync_lock:
+            _sync_state["phase"] = "rate"
+
+        # 汇率
         try:
             import rate_fetch
             rs = rate_fetch.run(verbose=False)
@@ -184,13 +213,58 @@ def api_sync_all():
                            "protected": protected}
         except Exception as e:
             out["rate"] = {"ok": False, "msg": str(e)}
-        finally:
-            _rate_lock.release()
 
-    payload = dict(out)
-    _last_sync["at"] = out["at"]
-    _last_sync["payload"] = payload
-    return jsonify({"ok": True, **out})
+        _last_sync["at"] = out["at"]
+        _last_sync["payload"] = dict(out)
+    finally:
+        with _sync_lock:
+            _sync_state["running"] = False
+            _sync_state["phase"] = "done"
+            _sync_state["finished_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@app.route("/api/sync-all", methods=["POST"])
+def api_sync_all():
+    """一键同步：抓取所有产品的净值 + 最新汇率。
+
+    **立即返回**：真正的抓取放后台线程跑，前端轮询 /api/sync-progress 看逐行进度。
+    保守间隔下一轮可能要一两分钟，同步阻塞会让页面一直转圈。
+    """
+    now = datetime.datetime.now()
+    force = bool((request.json or {}).get("force", False))
+
+    # 已有同步在跑：不重复发起（撞锁），直接告诉前端「进行中，去看进度」
+    with _sync_lock:
+        if _sync_state["running"]:
+            return jsonify({"ok": True, "running": True, "started": False,
+                            "msg": "正在抓取中"})
+    if not force and _last_sync["payload"]:
+        try:
+            age = (now - datetime.datetime.strptime(
+                _last_sync["at"], "%Y-%m-%d %H:%M:%S")).total_seconds()
+            if 0 <= age < SYNC_CACHE_SEC:
+                return jsonify({"ok": True, **_last_sync["payload"],
+                                "cached": True, "running": False, "started": False})
+        except Exception:
+            pass
+
+    _progress_reset()
+    t = threading.Thread(target=_run_sync, args=(force,), daemon=True)
+    _sync_thread["t"] = t
+    t.start()
+    return jsonify({"ok": True, "running": True, "started": True})
+
+
+@app.route("/api/sync-progress")
+def api_sync_progress():
+    """同步进度（只读，不触发任何抓取）。前端轮询用。"""
+    with _sync_lock:
+        st = dict(_sync_state)
+        st["items"] = [dict(x) for x in _sync_state["items"]]
+    # 跑完后把最终结果一并带上，前端不必再打一次 sync-all
+    st["result"] = _last_sync["payload"] if not st["running"] else None
+    st["at"] = _last_sync["at"]
+    return jsonify(st)
 
 
 @app.route("/api/lookup-regcode", methods=["POST"])

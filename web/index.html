@@ -83,6 +83,24 @@ tr.rowclick.open{background:#eef4ff}
 .regmsg{font-size:12px;color:var(--sub);line-height:1.6;padding:2px 0}
 .regmsg.ok{color:#166534}
 .regmsg.err{font-size:13px;color:#b42318;font-weight:600}
+/* 逐行同步状态徽标：等待中 / 更新中（转圈）/ 已更新 / 失败 / 无需抓取 */
+.sync-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;
+  font-size:11px;font-weight:600;line-height:17px;vertical-align:middle;white-space:nowrap}
+.sync-wait{background:#f2f4f7;color:#667085}
+.sync-run{background:#e8f1ff;color:#175cd3}
+.sync-ok{background:#e7f6ec;color:#166534}
+.sync-fail{background:#fdeceb;color:#b42318}
+.sync-skip{background:#f5f5f5;color:#8a8f98}
+.sync-spin{display:inline-block;width:9px;height:9px;margin-right:4px;
+  border:2px solid #175cd3;border-right-color:transparent;border-radius:50%;
+  vertical-align:-1px;animation:syncspin .7s linear infinite}
+@keyframes syncspin{to{transform:rotate(360deg)}}
+/* 顶部同步进度条 */
+.sync-bar{display:none;align-items:center;gap:10px;margin:0 0 12px}
+.sync-bar.show{display:flex}
+.sync-bar-track{flex:1;height:6px;background:#eef1f5;border-radius:3px;overflow:hidden}
+.sync-bar-fill{height:100%;background:#175cd3;border-radius:3px;transition:width .35s ease}
+.sync-bar-txt{font-size:12px;color:var(--sub);white-space:nowrap}
 .regitem{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;cursor:pointer;background:#fff}
 .regitem:hover{border-color:#93c5fd;background:#f0f7ff}
 .regname{font-size:13px;color:var(--ink);font-weight:600;line-height:1.4}
@@ -220,6 +238,7 @@ tr.rowclick.open{background:#eef4ff}
       <button class="btn ghost" id="clearDemoBtn">清空示例</button>
       <span class="hint" style="margin-left:auto">负债请填剩余本金（正数）</span>
     </div>
+    <div class="sync-bar" id="syncBar"></div>
     <form id="assetForm" class="form-grid" style="display:none;margin-bottom:14px;padding:14px;background:#fafbfc;border-radius:10px"></form>
     <div class="scroll"><table id="assetTable"><thead><tr>
       <th>名称 / 产品</th><th>分类</th><th class="num">投入本金</th><th class="num">最新份额</th><th class="num">最新净值</th><th class="num">最新金额</th><th class="num" title="收益 = 最新金额 + 已落袋 − 投入本金 − 追加投入">收益(¥) ⓘ</th><th>到期日</th><th>操作</th>
@@ -388,6 +407,9 @@ tr.rowclick.open{background:#eef4ff}
     refreshNav:function(){ return post('/refresh-nav',{}); },
     refreshRate:function(){ return post('/refresh-rate',{}); },
     syncAll:function(opt){ return post('/sync-all',{force:!!(opt&&opt.force)}); },
+    syncProgress:function(){
+      return fetch(API+'/sync-progress').then(function(r){ return r.json(); });
+    },
     lookupRegCode:function(keyword){
       return fetch(API+'/lookup-regcode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:keyword||''})})
         .then(function(r){
@@ -1491,7 +1513,7 @@ function renderMainTable(){
     var navCell = nav ? esc(nav) : (isTrack?'<span style="color:var(--warn)">待更新</span>':'<span class="hint">—</span>');
     var navTip = navDate ? '<div class="hint">'+esc(navDate)+'</div>' : '';
     html+='<tr class="rowclick'+(open?' open':'')+(isHist?' hist':'')+'" data-row="'+esc(id)+'">'+
-      '<td><b>'+esc(name)+'</b>'+tags+(need?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+metaLine+'</td>'+
+      '<td><b>'+esc(name)+'</b>'+syncBadgeHTML(name)+tags+(need?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+metaLine+'</td>'+
       '<td>'+esc(selOf(r,F.aCat))+'</td>'+
       '<td class="num">'+fmtMoney(principal, cur)+'</td>'+
       '<td class="num">'+shareCell+'</td>'+
@@ -2162,23 +2184,87 @@ function setSyncBusy(on,label){
   }
 }
 
+/* ===== 逐行同步进度：哪个在更新、哪个更新了、哪个还没轮到 ===== */
+var SYNC_ITEMS={};       /* 产品名 -> {status,msg} */
+var _syncPoll=null;
+var SYNC_BADGE={
+  pending :{cls:'sync-wait',  txt:'等待中'},
+  fetching:{cls:'sync-run',   txt:'更新中'},
+  ok      :{cls:'sync-ok',    txt:'已更新'},
+  fail    :{cls:'sync-fail',  txt:'失败'},
+  skip    :{cls:'sync-skip',  txt:'无需抓取'}
+};
+function syncBadgeHTML(name){
+  var it=SYNC_ITEMS[name];
+  if(!it) return '';
+  var b=SYNC_BADGE[it.status]; if(!b) return '';
+  var tip=it.msg?(' title="'+esc(it.msg)+'"'):'';
+  var spin=(it.status==='fetching')?'<i class="sync-spin"></i>':'';
+  return '<span class="sync-badge '+b.cls+'"'+tip+'>'+spin+b.txt+'</span>';
+}
+/* 轮询后端进度；跑完返回最终结果（Promise）。 */
+function pollSync(){
+  return new Promise(function(resolve){
+    if(_syncPoll){ clearInterval(_syncPoll); _syncPoll=null; }
+    var last='';
+    function tick(){
+      db.syncProgress().then(function(st){
+        (st.items||[]).forEach(function(x){ SYNC_ITEMS[x.name]={status:x.status,msg:x.msg||''}; });
+        var sig=(st.items||[]).map(function(x){return x.name+':'+x.status;}).join('|');
+        if(sig!==last){ last=sig; renderMainTable(); }
+        var bar=document.getElementById('syncBar');
+        if(bar){
+          var done=st.done||0, total=st.total||0;
+          var pct=total?Math.round(done*100/total):0;
+          bar.className='sync-bar show';
+          bar.innerHTML='<div class="sync-bar-track"><div class="sync-bar-fill" style="width:'+pct+'%"></div></div>'+
+            '<span class="sync-bar-txt">'+esc(st.phase==='rate'?'正在同步汇率…':'正在同步净值 '+done+' / '+total)+'</span>';
+        }
+        if(!st.running){
+          clearInterval(_syncPoll); _syncPoll=null;
+          if(bar) bar.className='sync-bar';
+          resolve(st.result||null);
+        }
+      }).catch(function(){
+        clearInterval(_syncPoll); _syncPoll=null;
+        var bar=document.getElementById('syncBar');
+        if(bar) bar.className='sync-bar';
+        resolve(null);
+      });
+    }
+    tick();
+    _syncPoll=setInterval(tick,700);
+  });
+}
+/* 发起同步并等它跑完：立即返回 + 轮询进度，跑完拿到结果 */
+function runSync(opt){
+  setSyncBusy(true,'正在抓取净值与汇率');
+  return db.syncAll(opt||{}).then(function(r){
+    /* 已在跑 / 命中缓存：直接去轮询，不重复发起 */
+    return pollSync();
+  }).then(function(result){
+    var r=result||{};
+    return loadAll().then(function(){
+      refreshAll();
+      setSyncBusy(false);
+      SYNC_ITEMS={};        /* 跑完清掉徽标，结果在「结果」面板里看 */
+      renderMainTable();
+      LAST_SYNC=r;
+      return r;
+    });
+  });
+}
+
 /* 事件绑定 */
 function bindEvents(){
   var rnb=document.getElementById('refreshNavBtn');
   if(rnb) rnb.onclick=function(){
-    var old='⟳ 立即同步';
-    setSyncBusy(true,'正在抓取净值与汇率');
-    /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」 */
-    db.syncAll({force:true}).then(function(r){
-      /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照 */
-      return loadAll().then(function(){
-        refreshAll();
-        setSyncBusy(false);
-        LAST_SYNC=r;
-        var msg=syncToast(r);
-        toast(msg.text, msg.ok);
-        openSyncDetail(r);  /* 同步完直接弹出明细，让用户看清每条结果 */
-      });
+    /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」；
+       同时后端会解除熔断/冷却与「暂无净值」记忆，立刻重试 */
+    runSync({force:true}).then(function(r){
+      var msg=syncToast(r||{});
+      toast(msg.text, msg.ok);
+      openSyncDetail(r);  /* 同步完直接弹出明细，让用户看清每条结果 */
     }).catch(function(){
       setSyncBusy(false); toast('同步失败，请确认本机服务正在运行',false);
     });
@@ -2398,9 +2484,9 @@ function init(){
      若桌面 App 启动那次刚抓过（server 端 10 秒内），后端会快速返回，不会重复外网请求。 */
   var bootSync=function(){
     setSyncBusy(true,'打开时自动同步');
-    return db.syncAll().then(function(r){
+    return runSync().then(function(r){
       LAST_SYNC=r;  /* 记住自动同步结果，点「结果」可随时查看 */
-      return loadAll().then(function(){ refreshAll(); setSyncBusy(false); return true; });
+      return true;
     }).catch(function(){ setSyncBusy(false); return false; });
   };
   loadAll().then(function(){

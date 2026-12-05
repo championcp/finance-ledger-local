@@ -31,7 +31,9 @@ import urllib.request
 BASE = "https://xinxipilu.chinawealth.com.cn/lcxp-platService"
 TIMEOUT = 25
 TTL = 1800          # 握手缓存 30 分钟
-CALL_GAP = 2.5      # 业务请求最小间隔（秒），接口连续请求约 9 次会 503
+CALL_GAP = 6.0      # 业务请求最小间隔（秒）。
+# 实测（2026-12-05）：间隔 2.5 秒连续请求约 7 次后接口开始返回 code=-1「验证失败」，
+# 一轮 10 个浙银类产品必然撞风控。放大到 6 秒后单轮请求密度降到原来的 42%。
 RETRIES = 2
 
 # 风控熔断：一旦接口返回「验证失败」/验证码类拒绝，本进程内后续请求直接短路，
@@ -60,6 +62,18 @@ _LAST_CALL = [0.0]
 # 只在进程内生效，不落盘——重启 App 即恢复尝试。
 _COOLDOWN = {"until": 0.0, "fails": 0}
 _COOLDOWN_STEPS = (30, 60, 120, 300)
+
+# 「该产品暂无净值」记忆：避免每轮同步都为同一批抓不到的产品白打接口。
+# **必须有到期时间**：新发产品今天没披露、明天可能就披露了，永久跳过等于永久丢失。
+# 两种口径区分对待：
+#   - "undisclosed"：接口查得到产品、但净值字段为空（新品未披露 / 现金管理类）
+#     → 6 小时后自动重试，尽快接住新品披露。
+#   - "structural"：兜底接口有大量净值记录、但 shareNetVal 全为空字符串
+#     （美元现金管理类等结构性不披露单位净值）→ 24 小时后重试一次。
+# 手动点「立即同步」(force) 与重启 App 都会清空记忆，立刻重试。
+_NO_NAV = {}
+_NO_NAV_TTL = {"undisclosed": 6 * 3600, "structural": 24 * 3600}
+_NO_NAV_LOCK = threading.Lock()
 
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -167,6 +181,40 @@ def reset_risk_guard():
     _clear_cooldown()
 
 
+def remember_no_nav(reg, kind="undisclosed"):
+    """记住「该登记编码暂无净值」，到期自动重试。kind: undisclosed / structural。"""
+    code = str(reg or "").strip().upper()
+    if not code:
+        return 0
+    ttl = _NO_NAV_TTL.get(kind, _NO_NAV_TTL["undisclosed"])
+    with _NO_NAV_LOCK:
+        _NO_NAV[code] = {"until": time.time() + ttl, "kind": kind}
+    return ttl
+
+
+def no_nav_left(reg):
+    """该登记编码的「暂无净值」记忆剩余秒数；0 表示没记住或已到期（可重试）。"""
+    code = str(reg or "").strip().upper()
+    with _NO_NAV_LOCK:
+        e = _NO_NAV.get(code)
+        if not e:
+            return 0.0
+        left = e["until"] - time.time()
+        if left <= 0:
+            _NO_NAV.pop(code, None)
+            return 0.0
+        return left
+
+
+def forget_no_nav(reg=None):
+    """清空记忆（reg 为空则全清）。手动「立即同步」与成功抓到净值时调用。"""
+    with _NO_NAV_LOCK:
+        if reg is None:
+            _NO_NAV.clear()
+        else:
+            _NO_NAV.pop(str(reg or "").strip().upper(), None)
+
+
 def _is_risk_control(out):
     """接口是否返回了风控/验证码类拒绝。"""
     msg = str((out or {}).get("msg", "") or "")
@@ -258,6 +306,12 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
     if not is_valid_reg(reg):
         _SESSION["err"] = "产品登记编码格式不对（应为 C 或 Z 开头 + 13 位数字）"
         return None, None, None
+    # 「暂无净值」记忆期内：零请求短路。到期自动重试，新品披露后能自己接上。
+    left = no_nav_left(reg)
+    if left > 0:
+        _SESSION["err"] = ("该产品暂无净值（上次确认），约 %d 小时后自动重试；"
+                           "点「立即同步」可立刻重试" % (int(left // 3600) + 1))
+        return None, None, None
     # 风控熔断：本进程仍在熔断期内则不再逐个产品去撞接口，避免延长封禁；
     # 熔断到期后放行一次试探，成功即解除。
     if _risk_block():
@@ -296,9 +350,11 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
                         val = None
                     if val is None or val <= 0:
                         last = "该产品暂未披露净值（现金管理类等产品常见）"
+                        remember_no_nav(reg, "undisclosed")
                     else:
                         _clear_risk()
                         _clear_cooldown()
+                        forget_no_nav(reg)
                         return (val, hit.get("subShareDate") or "",
                                 hit.get("currency") or "人民币")
         except Exception as e:
@@ -325,6 +381,12 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
     「无净值记录」——用户会误以为登记编码填错而去反复改。
     """
     _SESSION["err"] = ""
+    # 「暂无净值」记忆期内：直查与兜底都不发请求，避免每轮白打两次接口。
+    left = no_nav_left(prod_reg_code)
+    if left > 0:
+        _SESSION["err"] = ("该产品暂无净值（上次确认），约 %d 小时后自动重试；"
+                           "点「立即同步」可立刻重试" % (int(left // 3600) + 1))
+        return None, None, None
     # 风控熔断：熔断期内不再走兜底接口，避免多撞一次延长封禁；到期后放行一次试探
     if _risk_block():
         return None, None, None
@@ -400,9 +462,13 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
                         val = None
                     if val is None or val <= 0:
                         last = "净值无效"
+                        # 有净值记录但净值为空：结构性不披露（如美元现金管理类），
+                        # 记住 24 小时，别每轮都来白打两次接口。
+                        remember_no_nav(prod_reg_code, "structural")
                     else:
                         _clear_risk()
                         _clear_cooldown()
+                        forget_no_nav(prod_reg_code)
                         return (val, latest.get("netValueDate"),
                                 latest.get("currency") or "人民币")
         except Exception as e:
