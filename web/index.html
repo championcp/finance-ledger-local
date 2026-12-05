@@ -896,7 +896,7 @@ function buildAdvice(owner){
   var out=[], totalAsset=t.asset;
   var noCur=STORE.assets.filter(function(r){ return inScope(r) && !selOf(r,F.aCurrency); }).length;
   if(noCur) out.push('有 '+noCur+' 笔资产还没登记币种，暂按人民币统计。点对应行的「改」补上币种，数字才准确（尤其美元、港币产品）。');
-  var needTrack=STORE.assets.filter(function(r){ if(!inScope(r)||!isNavCat(selOf(r,F.aCat))) return false; var m=navMeta(r); return (navTrack(r)||m.share) && (!m.share||!navTrack(r)); }).length;
+  var needTrack=STORE.assets.filter(function(r){ if(!inScope(r)||!isNavCat(selOf(r,F.aCat))) return false; return needNavFill(r); }).length;
   if(needTrack) out.push('有 '+needTrack+' 笔净值型产品还缺「份额」或「净值代码」，每日净值速报暂时算不了它的市值。点对应行的「改」补齐即可。');
   /* 净值陈旧判断：银行理财净值 T+1 披露、周末/节假日不出值，净值日期本就落后今天几天。
      只有净值日期距今超过 10 个自然日（覆盖长假）才算真正陈旧；今天刚同步过的绝不算陈旧。 */
@@ -1455,10 +1455,10 @@ function renderMainTable(){
     var meta=navMeta(r), track=navTrack(r), share=meta.share, nav=meta.nav, navDate=meta.navDate;
     var isNavAsset = isNavCat(selOf(r,F.aCat));
     if(!isNavAsset){ track=''; share=''; nav=''; navDate=''; }  /* 余额型即使残留旧净值字段也不展示 */
-    var isTrack = !!track || !!share;
-    /* 手工维护净值模式（其他银行理财且无有效登记编码）：份额+净值都在就完整，不提示补代码 */
-    var manualNav = (meta.src==='浙银等其他银行理财') && !/^[CZ]/i.test(meta.regCode||'');
-    var need = isTrack && (!share || !track) && !manualNav;
+    /* 已启用净值跟踪：有净值代码、有份额，或有合法产品登记编码（按编码直查） */
+    var isTrack = !!track || !!share || hasRegCode(meta);
+    /* 缺份额/净值代码的提示：有合法登记编码或手工维护型都不提示补净值代码（与后端抓取口径一致） */
+    var need = needNavFill(r);
     var tags = (isHist?'<span class="hist-tag">'+esc(st)+'</span>':'') + (meta.periodLabel?'<span class="hist-tag">'+esc(meta.periodLabel)+'</span>':'');
     var ownerTxt = selOf(r,F.aOwner)?esc(ownerLabel(selOf(r,F.aOwner))):'';
     var orgTxt = txtOf(r,F.aOrg)?esc(txtOf(r,F.aOrg)):'';
@@ -1866,6 +1866,28 @@ function navSrc(rec){
 function navTrack(rec){
   var m=navMeta(rec), code=txtOf(rec,F.aCode);
   return TRACK_ALIAS[code]||m.track||code;
+}
+/* 产品登记编码是否合法：C 或 Z 开头 + 13 位数字（共 14 位），与后端
+   chinawealth_fetch.is_valid_reg() 逐字同口径。
+   有合法登记编码时中国理财网按编码直查，不需要净值代码，因此不得提示补净值代码。 */
+function hasRegCode(m){
+  return /^[CZ]\d{13}$/i.test(String((m&&m.regCode)||'').trim());
+}
+/* 手工维护净值模式：其他银行理财且登记编码不是 C/Z 开头 → 净值由用户手填（份额×净值），
+   后端跳过抓取，因此也不提示补净值代码。 */
+function isManualNav(m){
+  return !!(m && m.src==='浙银等其他银行理财' && !/^[CZ]/i.test(String(m.regCode||'').trim()));
+}
+/* 净值型产品是否「缺份额或净值代码」：份额必填；净值代码在有合法登记编码
+   或属手工维护型时都不算缺。列表提示与结构体检共用这一条口径。
+   登记编码也算「已启用净值跟踪」——只填了登记编码却没填份额时必须提示补份额，
+   否则市值算不出来而用户不知道。 */
+function needNavFill(rec){
+  var m=navMeta(rec), track=navTrack(rec), share=m.share;
+  if(!(track || share || hasRegCode(m))) return false;  /* 完全没填净值信息的不算缺 */
+  if(!share) return true;                               /* 缺份额必须补 */
+  if(track) return false;
+  return !hasRegCode(m) && !isManualNav(m);
 }
 function navMarket(rec){
   var m=navMeta(rec), sh=num(m.share), nv=num(m.nav);
