@@ -142,6 +142,16 @@ def api_sync_all():
 
     out = {"at": now.strftime("%Y-%m-%d %H:%M:%S")}
 
+    # 用户手动点「立即同步」= 明确要求再试一次：解除熔断与冷却。
+    # 安全性：解除后若仍被风控，第一个产品撞上会立即重新熔断，后续产品零请求短路，
+    # 不会变成 8 个产品逐个去撞接口。
+    if force:
+        try:
+            import chinawealth_fetch
+            chinawealth_fetch.reset_risk_guard()
+        except Exception:
+            pass
+
     # 净值：全部产品（内部按来源路由，能抓的抓、手工维护的跳过）
     if not _refresh_lock.acquire(blocking=False):
         out["nav"] = {"ok": False, "msg": "正在抓取中"}
