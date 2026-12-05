@@ -259,6 +259,10 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
 
     优先按登记编码查（fetch_nav_by_reg，不依赖份额码）；失败再用份额码+登记码兜底。
     sub_share_code：份额/销售代码；prod_reg_code：产品登记编码。
+
+    **兜底不得掩盖直查的真实原因**：直查撞风控 / 进入冷却 / 已确认暂未披露净值时，
+    兜底接口拿不到更多信息，只会多撞一次接口（延长封禁）并把原因覆盖成
+    「无净值记录」——用户会误以为登记编码填错而去反复改。
     """
     _SESSION["err"] = ""
     # 风控熔断：不再走兜底接口，避免多撞一次延长封禁
@@ -267,14 +271,27 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
         return None, None, None
     if _cooldown_block():
         return None, None, None
+    direct_err = ""
     # 1) 优先按登记编码直接查（最稳，只需一个标识）
     if is_valid_reg(prod_reg_code):
         nv, d, cur = fetch_nav_by_reg(prod_reg_code, retries=retries)
         if nv is not None:
             return nv, d, cur
+        direct_err = _SESSION.get("err", "") or ""
+        # 直查失败后先判断还该不该兜底：
+        # 风控熔断 / 冷却中 / 已确认暂未披露净值 → 兜底无意义且有害，直接保留真实原因返回。
+        if _RISK_GUARD["tripped"]:
+            _SESSION["err"] = direct_err or (
+                "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"])
+            return None, None, None
+        if cooldown_left() > 0:
+            _SESSION["err"] = direct_err or (
+                "中国理财网冷却中（还需 %d 秒），上次请求被拒；请稍后再试"
+                % (int(cooldown_left()) + 1))
+            return None, None, None
         # 登记码已确认匹配到产品、只是净值没披露，兜底接口也拿不到，
         # 直接保留准确原因，避免多撞一次接口、把原因覆盖成"净值无效"。
-        if "暂未披露净值" in _SESSION.get("err", ""):
+        if "暂未披露净值" in direct_err:
             return None, None, None
     # 2) 兜底：份额码 + 登记码走净值接口
     if not prod_reg_code:
@@ -296,6 +313,10 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
     }
     last = ""
     for attempt in range(retries + 1):
+        # 兜底过程中若已熔断，不再发下一次请求
+        if _RISK_GUARD["tripped"]:
+            _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+            return None, None, None
         try:
             out = _call("/product/getNetValueList", params)
             if out.get("code") != 200:
@@ -333,7 +354,12 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
             break
         if attempt < retries:
             time.sleep(CALL_GAP * (attempt + 1))
-    _SESSION["err"] = last
+    # 兜底失败时的笼统原因（无净值记录 / 净值无效）不得覆盖直查已拿到的真实原因：
+    # 直查说「未查到该登记编码对应的产品」才是问题所在，兜底的空列表只是果不是因。
+    if direct_err and last in ("无净值记录", "净值无效"):
+        _SESSION["err"] = direct_err
+    else:
+        _SESSION["err"] = last
     return None, None, None
 
 
