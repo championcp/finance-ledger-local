@@ -74,6 +74,18 @@ tr.rowclick.open{background:#eef4ff}
 #assetForm.fixed .navfield,#assetForm.fixed .navtip{display:none}
 #assetForm:not(.fixed) .fixedtip{display:none}
 #assetForm .regcode-field.src-hide{display:none}
+/* 登记编码反查：输入框 + 按钮同行，候选列表在下方 */
+.regrow{display:flex;gap:6px;align-items:center}
+.regrow input{flex:1;min-width:0}
+.regrow .btn.sm{padding:7px 10px;font-size:12px;white-space:nowrap}
+.reglookup{margin-top:6px}
+.reglookup:empty{display:none}
+.regmsg{font-size:12px;color:var(--sub);line-height:1.6;padding:2px 0}
+.regmsg.ok{color:#166534}
+.regitem{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin-top:5px;cursor:pointer;background:#fff}
+.regitem:hover{border-color:#93c5fd;background:#f0f7ff}
+.regname{font-size:13px;color:var(--ink);font-weight:600;line-height:1.4}
+.regmeta{font-size:11px;color:var(--sub);margin-top:2px;line-height:1.5;word-break:break-all}
 .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
 .field input,.field select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff;color:var(--ink)}
 .field select{width:auto;max-width:100%}
@@ -375,6 +387,7 @@ tr.rowclick.open{background:#eef4ff}
     refreshNav:function(){ return post('/refresh-nav',{}); },
     refreshRate:function(){ return post('/refresh-rate',{}); },
     syncAll:function(opt){ return post('/sync-all',{force:!!(opt&&opt.force)}); },
+    lookupRegCode:function(keyword){ return post('/lookup-regcode',{keyword:keyword}); },
     aiConfig:function(){ return fetch(API+'/ai/config').then(function(r){return r.json();}); },
     aiSaveConfig:function(body){ return post('/ai/config',body); },
     aiAdvice:function(body){ return post('/ai/advice',body); },
@@ -1524,7 +1537,7 @@ function friendlyWhy(raw){
   if(/503|Service Temporarily|timeout|timed out|远程主机|连接/i.test(s))
     return '数据源服务器繁忙或网络超时，属于临时故障，稍后重试一般可恢复。';
   if(/正在抓取中|正在刷新中/i.test(s))
-    return '上一次抓取还没结束，本次跳过。稍等几秒再点同步即可。';
+    return '上一次同步还没跑完，本次没有重复发起。净值产品较多时一轮可能要一分钟左右，跑完后数据会自动刷新，不用反复点。';
   if(!s) return '数据源未返回净值，原因不明，稍后重试；若持续失败请核对产品代码。';
   return s;  /* 兜底：原文展示，不吞掉信息 */
 }
@@ -1533,6 +1546,10 @@ function friendlyWhy(raw){
 function syncToast(r){
   var nv=r.nav||{}, rt=r.rate||{};
   if(nv.ok===false){
+    /* 撞锁不是失败：上一次同步还在跑，本次没有发起任何请求，数字不会变 */
+    if(/正在抓取中|正在刷新中/i.test(nv.msg||'')){
+      return {text:'上一次同步还在进行中，本次未重复抓取；跑完后数据会自动刷新', ok:null};
+    }
     return {text:'净值未能刷新：'+(nv.msg||'数据源异常')+'（点「结果」看详情）', ok:false};
   }
   var ok=nv.success||0, fail=nv.fail||0, skip=nv.skip||0;
@@ -1613,7 +1630,11 @@ function buildAssetForm(){
     field('货币种类 *',selHTML('aCurrency',CURRENCIES,'人民币'))+
     field('① 产品来源 *',selHTML('aSrc',['中银理财','汇丰基金','浙银等其他银行理财'],'中银理财'),'navfield')+
     field('② 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">','navfield track-field')+
-    field('产品登记编码（选填）','<input name="aRegCode" placeholder="C 或 Z 开头共14位，填了就能自动抓">','navfield regcode-field')+
+    field('产品登记编码（选填）',
+      '<div class="regrow"><input name="aRegCode" placeholder="C 或 Z 开头共14位，填了就能自动抓">'+
+      '<button type="button" class="btn ghost sm" id="lookupRegBtn" title="只知道产品名时，用产品名去中国理财网反查登记编码">按名称反查</button></div>'+
+      '<div id="regLookupBox" class="reglookup"></div>',
+      'navfield regcode-field')+
     field('③ 买入份额','<input name="aShare" type="number" step="0.0001" placeholder="买入确认单上的份额，如 47998.65">','navfield')+
     field('④ 当前净值（自动/历史值）','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">','navfield')+
     field('净值日期','<input name="aNavDate" type="date">','navfield')+
@@ -1632,6 +1653,7 @@ function buildAssetForm(){
     '</div>';
   syncAssetFormByCat();
   syncAssetFormBySrc();
+  bindRegLookup();
 }
 /* 分类切换：净值型显示净值字段、余额型隐藏；余额型清空残留的净值输入 */
 function syncAssetFormByCat(){
@@ -1676,6 +1698,48 @@ function syncAssetFormBySrc(){
   /* 当前净值标签：其他银行理财时强调必填 */
   var navLabel=navField?navField.querySelector('label'):null;
   if(navLabel) navLabel.textContent=other?'④ 当前净值（手工维护）':'④ 当前净值（同步/历史值）';
+}
+/* 按产品名称反查登记编码：用户常只知道产品名，不知道 14 位登记编码。
+   走后端 /api/lookup-regcode（中国理财网公开披露接口），只读不写库。
+   候选列表点一下就填进登记编码框；同名产品多时列出净值/日期/发行方供辨别。 */
+function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function renderRegLookup(items, msg){
+  var box=document.getElementById('regLookupBox'); if(!box) return;
+  if(!items||!items.length){ box.innerHTML='<div class="regmsg">'+esc(msg||'未查到匹配的产品')+'</div>'; return; }
+  box.innerHTML='<div class="regmsg">查到 '+items.length+' 个产品，点一行填入登记编码：</div>'+
+    items.map(function(it){
+      var nav=it.nav?('净值 '+esc(it.nav)+(it.navDate?'（'+esc(it.navDate)+'）':'')):'暂未披露净值';
+      return '<div class="regitem" data-reg="'+escAttr(it.regCode)+'">'+
+        '<div class="regname">'+esc(it.name||'（无名称）')+'</div>'+
+        '<div class="regmeta">'+esc(it.regCode)+' · '+nav+
+        (it.issuer?' · '+esc(it.issuer):'')+
+        (it.shareCode?' · 份额码 '+esc(it.shareCode):'')+'</div></div>';
+    }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('.regitem'),function(el){
+    el.onclick=function(){
+      var f=document.getElementById('assetForm');
+      var inp=f&&f.elements.namedItem('aRegCode');
+      if(inp) inp.value=el.getAttribute('data-reg')||'';
+      box.innerHTML='<div class="regmsg ok">已填入 '+esc(el.getAttribute('data-reg'))+'，记得填买入份额后保存</div>';
+    };
+  });
+}
+function bindRegLookup(){
+  var btn=document.getElementById('lookupRegBtn'); if(!btn) return;
+  btn.onclick=function(){
+    var f=document.getElementById('assetForm'); if(!f) return;
+    var nameEl=f.elements.namedItem('aName');
+    var kw=(nameEl?nameEl.value:'').trim();
+    if(kw.length<2){ renderRegLookup([], '请先在「名称」里填产品名（至少 2 个字），再点反查'); return; }
+    var old=btn.textContent; btn.textContent='查询中…'; btn.disabled=true;
+    db.lookupRegCode(kw).then(function(r){
+      btn.textContent=old; btn.disabled=false;
+      renderRegLookup(r&&r.items, r&&r.msg);
+    }).catch(function(){
+      btn.textContent=old; btn.disabled=false;
+      renderRegLookup([], '反查失败，请确认本机服务正在运行');
+    });
+  };
 }
 function buildTxnForm(rec){
   TXN_NAV_CAT=isNavCat(selOf(rec,F.aCat));
@@ -2064,24 +2128,50 @@ function clearCorrection(){
       .catch(function(){ setSync(false,'清除校正失败'); });
   });
 }
+/* 同步进行中：置灰「立即同步」按钮并显示已用时，避免用户白点撞锁。
+   自动同步与手动同步共用，谁在跑谁负责解锁。 */
+var _syncBusy=null;
+function setSyncBusy(on,label){
+  var b=document.getElementById('refreshNavBtn');
+  if(!b) return;
+  if(on){
+    if(!_syncBusy){
+      var t0=Date.now();
+      _syncBusy=setInterval(function(){
+        var s=Math.floor((Date.now()-t0)/1000);
+        b.textContent='同步中… '+s+'s';
+      },1000);
+      b.textContent='同步中… 0s';
+    }
+    b.disabled=true;
+    if(label) b.title=label;
+  }else{
+    if(_syncBusy){ clearInterval(_syncBusy); _syncBusy=null; }
+    b.disabled=false;
+    b.textContent='⟳ 立即同步';
+    b.title='重新抓取所有产品的净值和最新汇率';
+  }
+}
+
 /* 事件绑定 */
 function bindEvents(){
   var rnb=document.getElementById('refreshNavBtn');
   if(rnb) rnb.onclick=function(){
-    var old=rnb.textContent; rnb.textContent='同步中…'; rnb.disabled=true;
+    var old='⟳ 立即同步';
+    setSyncBusy(true,'正在抓取净值与汇率');
     /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」 */
     db.syncAll({force:true}).then(function(r){
       /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照 */
       return loadAll().then(function(){
         refreshAll();
-        rnb.textContent=old; rnb.disabled=false;
+        setSyncBusy(false);
         LAST_SYNC=r;
         var msg=syncToast(r);
         toast(msg.text, msg.ok);
         openSyncDetail(r);  /* 同步完直接弹出明细，让用户看清每条结果 */
       });
     }).catch(function(){
-      rnb.textContent=old; rnb.disabled=false; toast('同步失败，请确认本机服务正在运行',false);
+      setSyncBusy(false); toast('同步失败，请确认本机服务正在运行',false);
     });
   };
   var sdb=document.getElementById('syncDetailBtn');
@@ -2298,10 +2388,11 @@ function init(){
   /* 打开即自动同步：抓所有产品净值+汇率，同步完成后才展示汇总数字，避免拿旧值冒充实时。
      若桌面 App 启动那次刚抓过（server 端 10 分钟内），后端会快速返回，不会重复外网请求。 */
   var bootSync=function(){
+    setSyncBusy(true,'打开时自动同步');
     return db.syncAll().then(function(r){
       LAST_SYNC=r;  /* 记住自动同步结果，点「结果」可随时查看 */
-      return loadAll().then(function(){ refreshAll(); return true; });
-    }).catch(function(){ return false; });
+      return loadAll().then(function(){ refreshAll(); setSyncBusy(false); return true; });
+    }).catch(function(){ setSyncBusy(false); return false; });
   };
   loadAll().then(function(){
     if(AUTO_SYNCED){ refreshAll(); setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }

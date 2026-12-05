@@ -33,8 +33,23 @@ TTL = 1800          # 握手缓存 30 分钟
 CALL_GAP = 2.5      # 业务请求最小间隔（秒），接口连续请求约 9 次会 503
 RETRIES = 2
 
+# 风控熔断：一旦接口返回「验证失败」/验证码类拒绝，本进程内后续请求直接短路，
+# 不再逐个产品去撞接口。风控是账户级（按来源 IP）而非按产品，继续请求只会延长封禁。
+# 只在进程内生效，不落盘——重启 App 即恢复尝试。
+_RISK_GUARD = {"tripped": False, "reason": ""}
+
+# 这些原因属于「已拿到确定答案」，重试不会有任何不同结果，必须立即返回，
+# 否则每个产品白等 CALL_GAP*(1+2) 秒，8 个产品就是一分钟以上。
+_DEFINITIVE = ("暂未披露净值", "未查到该登记编码对应的产品", "登记编码格式不对")
+
 _SESSION = {"key": None, "priv": None, "at": 0.0, "err": ""}
 _LAST_CALL = [0.0]
+
+# 冷却：接口被拒后进入冷却期，冷却内所有业务请求（含按名称反查）直接短路。
+# 冷却时长随连续失败次数递增（30s → 60s → 120s，封顶 300s），成功一次即清零。
+# 只在进程内生效，不落盘——重启 App 即恢复尝试。
+_COOLDOWN = {"until": 0.0, "fails": 0}
+_COOLDOWN_STEPS = (30, 60, 120, 300)
 
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -57,6 +72,54 @@ def _crypto():
 
 def last_error():
     return _SESSION.get("err", "")
+
+
+def cooldown_left():
+    """冷却剩余秒数（0 表示未在冷却）。"""
+    return max(0.0, _COOLDOWN["until"] - time.time())
+
+
+def _clear_cooldown():
+    _COOLDOWN.update({"until": 0.0, "fails": 0})
+
+
+def _enter_cooldown():
+    """接口被拒后进入冷却，时长随连续失败次数递增。返回本次冷却秒数。"""
+    n = _COOLDOWN["fails"]
+    _COOLDOWN["fails"] = n + 1
+    sec = _COOLDOWN_STEPS[min(n, len(_COOLDOWN_STEPS) - 1)]
+    _COOLDOWN["until"] = time.time() + sec
+    return sec
+
+
+def _cooldown_block():
+    """冷却期内短路。返回 True 表示本次不应发起请求。"""
+    left = cooldown_left()
+    if left <= 0:
+        return False
+    _SESSION["err"] = "中国理财网冷却中（还需 %d 秒），上次请求被拒；请稍后再试" % (int(left) + 1)
+    return True
+
+
+def risk_tripped():
+    """本进程是否已触发风控熔断（供调用方决定是否跳过后续产品）。"""
+    return _RISK_GUARD["tripped"]
+
+
+def reset_risk_guard():
+    """手动解除风控熔断与冷却（一般不需要：重启 App 即恢复）。"""
+    _RISK_GUARD.update({"tripped": False, "reason": ""})
+    _clear_cooldown()
+
+
+def _is_risk_control(out):
+    """接口是否返回了风控/验证码类拒绝。"""
+    msg = str((out or {}).get("msg", "") or "")
+    return any(k in msg for k in ("验证失败", "验证码", "频繁", "拒绝访问"))
+
+
+def _trip_risk(reason):
+    _RISK_GUARD.update({"tripped": True, "reason": reason})
 
 
 def _post(path, body, headers=None):
@@ -136,6 +199,13 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
     if not is_valid_reg(reg):
         _SESSION["err"] = "产品登记编码格式不对（应为 C 或 Z 开头 + 13 位数字）"
         return None, None, None
+    # 风控熔断：本进程已被拒绝过，不再逐个产品去撞接口，避免延长封禁
+    if _RISK_GUARD["tripped"]:
+        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+        return None, None, None
+    # 冷却：上一次请求被拒，冷却期内不发起新请求（同一轮同步里后续产品直接短路）
+    if _cooldown_block():
+        return None, None, None
     params = {"prodRegCode": reg, "pageNum": 1, "pageSize": 10}
     last = ""
     for attempt in range(retries + 1):
@@ -143,6 +213,11 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
             out = _call("/product/getProductList", params)
             if out.get("code") != 200:
                 last = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+                if _is_risk_control(out):
+                    _trip_risk(str(out.get("msg") or "验证失败"))
+                    _SESSION["err"] = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+                    return None, None, None
+                _enter_cooldown()
             else:
                 data = out.get("data") or {}
                 lst = data.get("list") or []
@@ -163,11 +238,16 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
                     if val is None or val <= 0:
                         last = "该产品暂未披露净值（现金管理类等产品常见）"
                     else:
+                        _clear_cooldown()
                         return (val, hit.get("subShareDate") or "",
                                 hit.get("currency") or "人民币")
         except Exception as e:
             last = "%s: %s" % (type(e).__name__, e)
             _SESSION.update({"key": None, "priv": None})
+            _enter_cooldown()
+        # 已有确定答案（未披露 / 查不到该编码）时重试毫无意义，立即返回
+        if any(k in last for k in _DEFINITIVE):
+            break
         if attempt < retries:
             time.sleep(CALL_GAP * (attempt + 1))
     _SESSION["err"] = last
@@ -181,6 +261,12 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
     sub_share_code：份额/销售代码；prod_reg_code：产品登记编码。
     """
     _SESSION["err"] = ""
+    # 风控熔断：不再走兜底接口，避免多撞一次延长封禁
+    if _RISK_GUARD["tripped"]:
+        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+        return None, None, None
+    if _cooldown_block():
+        return None, None, None
     # 1) 优先按登记编码直接查（最稳，只需一个标识）
     if is_valid_reg(prod_reg_code):
         nv, d, cur = fetch_nav_by_reg(prod_reg_code, retries=retries)
@@ -214,6 +300,11 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
             out = _call("/product/getNetValueList", params)
             if out.get("code") != 200:
                 last = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+                if _is_risk_control(out):
+                    _trip_risk(str(out.get("msg") or "验证失败"))
+                    _SESSION["err"] = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+                    return None, None, None
+                _enter_cooldown()
             else:
                 data = out.get("data") or {}
                 lst = data.get("list") or []
@@ -230,16 +321,77 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
                     if val is None or val <= 0:
                         last = "净值无效"
                     else:
+                        _clear_cooldown()
                         return (val, latest.get("netValueDate"),
                                 latest.get("currency") or "人民币")
         except Exception as e:
             last = "%s: %s" % (type(e).__name__, e)
             # 握手可能过期或服务端换了密钥，强制重建一次
             _SESSION.update({"key": None, "priv": None})
+            _enter_cooldown()
+        if any(k in last for k in _DEFINITIVE):
+            break
         if attempt < retries:
             time.sleep(CALL_GAP * (attempt + 1))
     _SESSION["err"] = last
     return None, None, None
+
+
+def search_by_name(keyword, page_size=20):
+    """按产品名称模糊反查产品登记编码（公开披露信息，无需登录）。
+
+    用户往往只知道产品名（如「XX理财XX号」），不知道 14 位登记编码。
+    getProductList 支持 prodName 模糊搜索，返回 prodRegCode / prodName /
+    subShareCode / subShareValue / subShareDate 等字段。
+    返回候选列表 [{"regCode","name","shareCode","nav","navDate","issuer","startDate","endDate"}]；
+    失败返回 []，原因见 last_error()。
+    """
+    _SESSION["err"] = ""
+    kw = str(keyword or "").strip()
+    if len(kw) < 2:
+        _SESSION["err"] = "请输入至少 2 个字的产品名称"
+        return []
+    if _RISK_GUARD["tripped"]:
+        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+        return []
+    if _cooldown_block():
+        return []
+    params = {"prodName": kw, "pageNum": 1, "pageSize": page_size}
+    try:
+        out = _call("/product/getProductList", params)
+    except Exception as e:
+        _SESSION["err"] = "%s: %s" % (type(e).__name__, e)
+        _SESSION.update({"key": None, "priv": None})
+        _enter_cooldown()
+        return []
+    if out.get("code") != 200:
+        _SESSION["err"] = "接口返回 %s：%s" % (out.get("code"), out.get("msg"))
+        if _is_risk_control(out):
+            _trip_risk(str(out.get("msg") or "验证失败"))
+        else:
+            _enter_cooldown()
+        return []
+    _clear_cooldown()
+    lst = (out.get("data") or {}).get("list") or []
+    items = []
+    for r in lst:
+        reg = str(r.get("prodRegCode", "") or "").strip()
+        if not is_valid_reg(reg):
+            continue  # 没有合法登记编码的条目对用户无意义
+        nv = r.get("subShareValue")
+        items.append({
+            "regCode": reg,
+            "name": r.get("prodName") or "",
+            "shareCode": r.get("subShareCode") or "",
+            "nav": ("" if nv in (None, "") else str(nv)),
+            "navDate": (r.get("subShareDate") or "")[:10],
+            "issuer": r.get("prodIssuerName") or r.get("issuerName") or "",
+            "startDate": (r.get("prodStartDate") or "")[:10],
+            "endDate": (r.get("prodEndDate") or "")[:10],
+        })
+    if not items:
+        _SESSION["err"] = "未查到名称含「%s」的产品" % kw
+    return items
 
 
 if __name__ == "__main__":
