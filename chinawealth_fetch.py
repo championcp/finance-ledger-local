@@ -191,8 +191,15 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
         if "暂未披露净值" in _SESSION.get("err", ""):
             return None, None, None
     # 2) 兜底：份额码 + 登记码走净值接口
-    if not sub_share_code or not prod_reg_code:
-        _SESSION["err"] = "缺少份额代码或产品登记编码"
+    if not prod_reg_code:
+        _SESSION["err"] = "缺少产品登记编码"
+        return None, None, None
+    if not sub_share_code:
+        # 只有登记编码、没有份额代码时无法走兜底接口。必须保留按登记编码查询得到的
+        # 真实原因（如「暂未披露净值」），不能覆盖成「缺少份额代码」，
+        # 否则用户会以为登记编码填错了而去反复改。
+        if not _SESSION.get("err"):
+            _SESSION["err"] = "缺少份额代码，无法按份额代码兜底查询"
         return None, None, None
     params = {
         "subShareCode": str(sub_share_code).strip(),
@@ -239,7 +246,7 @@ if __name__ == "__main__":
     import sys
     if len(sys.argv) < 3:
         print("用法: python chinawealth_fetch.py <份额代码> <登记编码>")
-        print("例:   python chinawealth_fetch.py ZYJXG0006A Z7011825000176")
+        print("例:   python chinawealth_fetch.py ZYJXG0006A Z7000000000000")
     else:
         nv, d, cur = fetch_nav(sys.argv[1], sys.argv[2])
         if nv is None:

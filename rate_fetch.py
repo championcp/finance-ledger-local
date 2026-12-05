@@ -7,7 +7,9 @@
 2. open.er-api.com 免费中间价接口——作为备用，抓不到招行牌价时用。
 
 - 只写正数、范围合理的汇率；抓不到或异常时保留原值不动。
-- 每次成功更新写一条审计留痕。
+- 人工校正值按「牌价时间」优先：自动数据日期不晚于校正日期时，只写自动原始值，
+  不覆盖校正汇率；日期严格更新的自动数据才成为生效汇率。
+- 每次成功更新或受保护跳过都写一条审计留痕。
 - 抓取结果带来源与时间，便于前端展示"数据来自哪里、什么时候"。
 """
 import os
@@ -19,6 +21,7 @@ import datetime
 import urllib.request
 
 import storage
+import recalc
 
 TIMEOUT = 15
 CMB_PAGE = "https://www.shishihuilv.com/cmbchina.htm"
@@ -150,31 +153,53 @@ def run(verbose=True):
             results.append({"currency": cur, "status": "skip", "msg": "未取到汇率"})
             continue
         new_val = rates[cur]
-        hit = existing.get(cur)
-        old_val = float(hit.get("兑人民币汇率", 0) or 0) if hit else 0
+        hit = existing.get(cur) or {}
+        old_val = float(hit.get("兑人民币汇率", 0) or 0)
+        allowed = recalc.auto_rate_allowed(hit, qtime)
         pv = {
             "币种": {"select": cur},
-            "兑人民币汇率": {"number": new_val},
-            "更新日期": {"date": today()},
-            "数据来源": {"text": src},
-            "牌价时间": {"text": qtime},
+            "自动汇率": {"number": new_val},
+            "自动牌价时间": {"text": qtime},
         }
-        if hit:
-            storage.update("rate", hit["record_id"], pv)
+        if allowed:
+            pv.update({
+                "兑人民币汇率": {"number": new_val},
+                "更新日期": {"date": today()},
+                "数据来源": {"text": src},
+                "牌价时间": {"text": qtime},
+            })
+        record_id = hit.get("record_id")
+        if record_id:
+            storage.update("rate", record_id, pv)
         else:
             storage.add("rate", pv)
+
+        if allowed:
+            detail = "%s 汇率 %.6f → %.6f（%s%s）" % (
+                cur, old_val, new_val, src, " · " + qtime if qtime else "")
+            action = "汇率更新"
+            status = "ok"
+            rate_out = new_val
+        else:
+            detail = "%s 自动汇率 %.6f（%s）未覆盖人工校正 %.6f（牌价时间 %s）" % (
+                cur, new_val, qtime or "未给出", old_val,
+                hit.get("校正牌价时间") or hit.get("校正日期") or "未给出")
+            action = "人工校正保护"
+            status = "skip"
+            rate_out = old_val
         storage.add("audit", {
             "时间": {"text": now_str()},
             "操作对象": {"text": "汇率/" + cur},
-            "动作": {"select": "汇率更新"},
-            "变更详情": {"text": "%s 汇率 %.6f → %.6f（%s%s）" %
-                          (cur, old_val, new_val, src, " · " + qtime if qtime else "")},
+            "动作": {"select": action},
+            "变更详情": {"text": detail},
             "操作人": {"text": "自动抓取"},
         })
-        results.append({"currency": cur, "status": "ok", "rate": new_val,
-                        "old": old_val, "source": src, "time": qtime})
+        results.append({"currency": cur, "status": status, "rate": rate_out,
+                        "old": old_val, "source": src, "time": qtime,
+                        "msg": "" if allowed else "牌价时间未晚于人工校正日期，已保留校正值"})
         if verbose:
-            print("[OK] %s %.6f → %.6f (%s)" % (cur, old_val, new_val, src))
+            print("[%s] %s %.6f → %.6f (%s)" %
+                  ("OK" if allowed else "PROTECTED", cur, old_val, rate_out, src))
     if verbose and got.get("fallback"):
         print("[WARN] " + got["fallback"])
     return {"results": results, "source": src, "time": qtime,

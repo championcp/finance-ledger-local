@@ -16,24 +16,39 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 import storage
+import recalc
 
 LIAB_CATS = {"房贷", "车贷", "信用卡欠款"}
 DEFAULT_RATE = {"美元": 7.25, "港币": 0.93}
 
 HEADERS = [
     "名称", "产品代码型号", "分类", "归属人", "机构", "货币种类", "购买日",
-    "投入本金(原币)", "当前金额(原币)", "净值代码", "持有份额", "最新净值", "净值日期",
-    "投入本金(折合¥)", "当前金额(折合¥)", "收益(¥)", "到期日", "更新日期", "状态", "备注",
+    "投入本金(原币)", "最新金额(原币)", "净值代码", "最新份额", "最新净值", "净值日期",
+    "投入本金(折合¥)", "最新金额(折合¥)", "收益(¥)", "到期日", "更新日期", "状态", "备注",
 ]
 
-# 收益口径：已落袋（卖出/取出/转出/利息/分红）计入收益；追加投入（买入/存入/转入/费用）计入成本。
-CASH_IN = {"卖出", "取出", "转出", "利息", "分红"}
-CASH_OUT = {"买入", "存入", "转入", "费用"}
+# 收益口径：资金搬移类（买卖存取转）的金额已并入「最新金额」，与落袋/追加相互抵消；
+# 利息/分红/费用只改最新金额，不再计入现金流，否则收益会多算一次。
+CASH_IN = {"卖出", "取出", "转出"}
+CASH_OUT = {"买入", "存入", "转入"}
 
 
-def _cash_sum(txn, name, types):
-    return sum(_num(r.get("金额")) for r in txn
-               if (r.get("关联资产") or "") == name and (r.get("类型") or "") in types)
+def _cash_sum(txn, name, types, period_id):
+    """与页面 cashSum 同口径：有期次ID精确匹配，老流水无ID回退按名；孤儿标记排除。"""
+    total = 0.0
+    for r in txn:
+        note = r.get("备注") or ""
+        try:
+            o = json.loads(note) if isinstance(note, str) else note
+            if isinstance(o, dict) and o.get("orphan"):
+                continue
+        except (ValueError, TypeError):
+            pass
+        tp = r.get("期次ID") or ""
+        matched = (tp == period_id) if tp else ((r.get("关联资产") or "") == name)
+        if matched and (r.get("类型") or "") in types:
+            total += _num(r.get("金额"))
+    return total
 
 
 def _num(v):
@@ -64,7 +79,7 @@ def _rates():
     out = {}
     for r in storage.query("rate"):
         cur = r.get("币种", "")
-        v = _num(r.get("兑人民币汇率"))
+        v = recalc.effective_rate(r)
         if cur and v > 0:
             out[cur] = v
     return out
@@ -129,13 +144,16 @@ def build_workbook():
         cat = rec.get("分类", "") or ""
         cur = rec.get("货币种类", "") or "人民币"
         principal = _num(rec.get("投入本金"))
-        market = _num(rec.get("当前市值余额"))
+        # 派生值重算：导出与界面同口径，最新金额/份额从事实推导，不读旧落库派生值
+        market, share_v, _adj = recalc.recompute(rec, txn)
+        eff_nav, eff_nav_date = recalc.effective_nav(meta)
         rate = _rate_of(cur, rates)
         cny_p = principal * rate
         cny_m = market * rate
         is_liab = cat in LIAB_CATS
-        cashed = _cash_sum(txn, name, CASH_IN)      # 已落袋（原币）
-        invested = _cash_sum(txn, name, CASH_OUT)   # 追加投入（原币）
+        period_id = rec.get("record_id") or ""
+        cashed = _cash_sum(txn, name, CASH_IN, period_id)      # 已落袋（原币）
+        invested = _cash_sum(txn, name, CASH_OUT, period_id)   # 追加投入（原币）
         gain = "—" if is_liab else round((market + cashed - principal - invested) * rate, 2)
         if not is_liab:
             tot_principal += cny_p
@@ -145,7 +163,7 @@ def build_workbook():
         values = [
             name, rec.get("产品代码型号", ""), cat, _owner_label(rec.get("归属人", ""), owner_labels), rec.get("机构", ""),
             cur, _d10(rec.get("购买日")), round(principal, 2), round(market, 2),
-            meta.get("track", ""), meta.get("share", ""), meta.get("nav", ""), meta.get("navDate", ""),
+            meta.get("track", ""), share_v, eff_nav, eff_nav_date,
             round(cny_p, 2), round(cny_m, 2), gain,
             _d10(rec.get("到期日")), _d10(rec.get("更新日期")), rec.get("状态", ""), memo,
         ]
@@ -193,8 +211,9 @@ def build_workbook():
         ("导出时间", datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
         ("数据来源", "本机家庭理财台账 · 资产台账（仅登记明细）"),
         ("记录数", len(assets)),
-        ("折合说明", "投入本金/当前金额(折合¥) 按汇率表折算；人民币汇率=1"),
-        ("收益说明", "收益=(当前金额+已卖出/已落袋-投入本金-追加投入)×汇率；份额市值按最新登记值，记一笔不重复扣减；负债类显示 —"),
+        ("折合说明", "投入本金/最新金额(折合¥) 按汇率表折算；人民币汇率=1"),
+        ("口径说明", "登记信息为买入日事实（第 0 号流水），系统不改写；最新份额与最新金额由记一笔、净值同步单独维护，另存不覆盖原值"),
+        ("收益说明", "收益=(最新金额+已落袋-投入本金-追加投入)×汇率；买卖存取转的资金搬移相互抵消，利息/分红/费用已体现在最新金额、不重复计入；负债类显示 —"),
         ("颜色说明", "收益红色为浮动盈利，绿色为浮动亏损（中国习惯）"),
         ("隐私提醒", "本文件含真实资产信息，请勿上传公开网盘或代码仓库"),
     ]

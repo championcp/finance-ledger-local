@@ -5,12 +5,18 @@
 - src="汇丰基金" → 汇丰投资单公开报价接口（代销基金，见 hsbc_fund_fetch.py）；
 - src="浙银等其他银行理财" → 中国理财网（需 regCode，见 chinawealth_fetch.py）；
 - src="中银理财" → 中银理财官网；
-- 旧数据无 src 时按 regCode 是否 Z 开头兼容推断。
+- 旧数据无 src 时按 regCode 是否 C/Z 开头兼容推断。
 中银官网：https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode
 （该接口按日期升序返回，取最后一条才是最新净值）。
 
-抓到的净值写回「备注」JSON 的 nav / navDate；有份额则自动重算市值。
-每次成功更新写一条市值快照 + 一条操作留痕。
+中国理财网按产品登记编码直查，**不需要份额代码 / 销售代码**：因此登记了合法登记编码
+（C 或 Z 开头 + 13 位数字）的产品，净值代码为空也照常抓取，不会被「未登记净值代码」拦下。
+
+抓到的净值写回「备注」JSON 的 autoNav / autoNavDate（自动原始值），
+再按人工校正优先级决定生效净值 nav / navDate：校正日期及更早的自动净值不得覆盖，
+只有净值日期严格晚于校正日期的自动数据才生效。随后把生效净值喂给 recalc.recompute()
+从事实重新推导当前市值（派生值重算，不在旧值上滚动）；份额与买入日原始登记值一律不动。
+不写市值快照、不生成历史曲线；每次成功更新或受保护跳过都写操作留痕。
 """
 import os
 import json
@@ -19,6 +25,7 @@ import datetime
 import urllib.request
 
 import storage
+import recalc
 
 API = "https://www.bocwm.cn/webApi/cms/productNetWorth/getNetWorthByCode"
 TIMEOUT = 20
@@ -118,13 +125,7 @@ def fetch_for(rec, code, meta):
 
 
 def parse_meta(raw):
-    try:
-        o = json.loads(raw)
-        if isinstance(o, dict):
-            return o
-    except Exception:
-        pass
-    return {"memo": raw or ""}
+    return recalc.parse_meta({"备注": raw})
 
 
 def track_code(rec, alias):
@@ -179,7 +180,12 @@ def run(verbose=True):
             results.append({"name": name, "status": "skip",
                             "msg": "其他银行理财手工维护净值，跳过自动抓取"})
             continue
-        if not code:
+        # 中国理财网按登记编码直查不依赖份额代码 / 销售代码（见 fetch_nav_by_reg）。
+        # 因此有合法登记编码时，即使净值代码为空也必须放行——否则「只填了登记编码」
+        # 的产品会永远停在「未登记净值代码」，永远抓不到净值。
+        # 仅对确实会路由到中国理财网的来源放行：中银理财 / 汇丰基金仍必须有净值代码。
+        reg_only = has_reg and src in ("浙银等其他银行理财", "")
+        if not code and not reg_only:
             results.append({"name": name, "status": "skip", "msg": "未登记净值代码"})
             continue
         nv, nvdate, cur, err = fetch_for(rec, code, meta)
@@ -188,45 +194,54 @@ def run(verbose=True):
                             "msg": "未取到净值" + ("：" + err if err else "")})
             continue
 
-        # 先保存旧净值用于留痕，再覆盖（修复参考实现中"新值→新值"的缺陷）
+        # 自动抓到的值先存原始字段；只有净值日期严格晚于人工校正日期，才允许成为生效净值
         old_nav = meta.get("nav", "") or "未登记"
-        meta["nav"] = str(nv)
+        allowed = recalc.auto_nav_allowed(meta, nvdate)
+        meta["autoNav"] = str(nv)
         if nvdate:
-            meta["navDate"] = str(nvdate)[:10]
+            meta["autoNavDate"] = str(nvdate)[:10]
+        protected = False
+        if allowed:
+            meta["nav"] = str(nv)
+            if nvdate:
+                meta["navDate"] = str(nvdate)[:10]
+        else:
+            c = recalc.correction(meta, "navCorrection") or {}
+            protected = True
         note = json.dumps(meta, ensure_ascii=False)
 
         old_mv = float(rec.get("当前市值余额", 0) or 0)
         share_f = float(share) if str(share).strip() not in ("", "None") else 0
-        updates = {"备注": note, "更新日期": today()}
-        new_mv = old_mv
-        if share_f > 0:
-            new_mv = round(share_f * nv, 2)
-            updates["当前市值余额"] = new_mv
+        # 派生值重算：按生效净值从事实重新推导市值/份额/调整，不在旧市值上做 ± 滚动。
+        # 份额归零、人工校正锚点都由同一引擎处理。
+        rec_with_nav = dict(rec)
+        rec_with_nav["备注"] = note
+        new_mv, new_share, new_adjust = recalc.recompute(rec_with_nav, storage.query("txn"))
+        updates = {"备注": note, "更新日期": today(), "当前市值余额": new_mv}
         storage.update("assets", rec["record_id"], updates)
 
-        currency = rec.get("货币种类", "人民币") or "人民币"
-        storage.add("snapshot", {
-            "日期": {"date": today()},
-            "资产名称": {"text": name},
-            "市值": {"number": new_mv},
-            "备注": {"text": "净值自动更新 · 净值%s · %s" % (nv, nvdate or "")},
-            "货币种类": {"select": currency},
-        })
+        detail = ("自动净值 %s（日期 %s）未覆盖人工校正 %s（日期 %s），保持生效净值 %s"
+                  % (nv, nvdate or "未给出", c.get("source") or "人工登记",
+                     c.get("asOf") or "未给出", old_nav)) if protected else (
+                  "净值 %s → %s（净值日期 %s），市值 %s → %s（份额 %s，含资金调整 %s）"
+                  % (old_nav, nv, nvdate or "未给出", old_mv, new_mv, share_f, new_adjust))
         storage.add("audit", {
             "时间": {"text": now_str()},
             "操作对象": {"text": "资产/" + name},
-            "动作": {"select": "净值更新"},
-            "变更详情": {"text": "净值 %s → %s(%s)，市值 %s" % (old_nav, nv, nvdate, new_mv)},
+            "动作": {"select": "净值更新" if not protected else "人工校正保护"},
+            "变更详情": {"text": detail},
             "操作人": {"text": "自动抓取"},
         })
         results.append({
-            "name": name, "status": "ok", "code": code, "nav": nv,
-            "date": nvdate, "currency": cur, "share": share_f,
+            "name": name, "status": "skip" if protected else "ok", "code": code,
+            "nav": nv, "date": nvdate, "currency": cur, "share": share_f,
             "old_mv": old_mv, "new_mv": new_mv,
+            "msg": ("净值日期未晚于人工校正日期，已保留校正值" if protected else ""),
         })
         if verbose:
-            print("[OK] %s | %s | 净值 %s → %s (%s) | 市值 %.2f -> %.2f" %
-                  (name, code, old_nav, nv, nvdate, old_mv, new_mv))
+            prefix = "[PROTECTED]" if protected else "[OK]"
+            print("%s %s | %s | 净值 %s → %s (%s) | 市值 %.2f -> %.2f" %
+                  (prefix, name, code, old_nav, nv, nvdate, old_mv, new_mv))
     return results
 
 

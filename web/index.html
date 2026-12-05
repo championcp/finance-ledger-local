@@ -138,6 +138,7 @@ tr.rowclick.open{background:#eef4ff}
     <div class="card stat"><div class="lbl">总负债（折合¥）</div><div class="val debt binding" id="statDebt">¥0</div></div>
     <div class="card stat"><div class="lbl">净资产（折合¥）</div><div class="val net binding" id="statNet">¥0</div></div>
   </div>
+  <div class="hint" id="dataAsOf" style="margin:8px 2px 0;line-height:1.7"></div>
 
   <div class="panel" style="margin-top:14px">
     <div class="card">
@@ -148,11 +149,6 @@ tr.rowclick.open{background:#eef4ff}
       <div class="section-title" style="margin-top:0"><span class="bar"></span>到期提醒</div>
       <div id="remindBox" class="binding">加载中…</div>
     </div>
-  </div>
-
-  <div class="card" style="margin-top:14px">
-    <div class="section-title" style="margin-top:0"><span class="bar"></span>资产走势</div>
-    <div id="trendBox"><div class="empty">加载中…</div></div>
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -191,15 +187,15 @@ tr.rowclick.open{background:#eef4ff}
   </div>
 
   <!-- 唯一登记入口 -->
-  <div class="section-title"><span class="bar"></span>我的理财 <span class="sub">只在这里登记，历史自动记录 · 点一行看它的来龙去脉</span></div>
+  <div class="section-title"><span class="bar"></span>我的理财 <span class="sub">登记 = 买入那一刻的信息 · 记一笔 = 之后的操作 · 点一行看它的来龙去脉</span></div>
   <div class="card" style="background:linear-gradient(135deg,#f0f7ff,#faf5ff);border-color:#d5e5ff;margin-bottom:14px">
-    <div style="font-weight:700;margin-bottom:8px">登记前先看：你的产品属于哪一类？</div>
+    <div style="font-weight:700;margin-bottom:8px">登记前先看：买入日信息 vs 最新信息</div>
     <div style="font-size:13px;line-height:1.9;color:#374151">
-      <b>① 净值型</b>（银行理财 / 各类基金 / 股票 / 债券 / 保险理财）：填 <b>净值代码</b>（份额代码或银行 App 销售代码，如 <code>ZYD3202A</code>）、<b>持有份额</b>（持仓详情页抄一次）。<b>最新净值</b>由本机每天自动抓取，市值 = 份额 × 净值，不用手算。<br>
-      <b>② 余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 负债）：<b>没有净值，只需填「当前金额」</b>（填银行 App 显示的余额即可），不用填净值代码和份额，也不会显示「待更新」。<br>
-      <b>③ 通用字段</b>：货币种类 / 到期日 / 购买日照实填，用于折合人民币和到期提醒。
+      <b>① 登记 / 修改产品</b>：填的都是<b>买入那一刻</b>的信息（购买日、投入本金、买入份额、买入日金额、产品公开信息），相当于第 0 号流水。这些原值系统不会改写；补填漏项或纠正笔误也在这里改。<br>
+      <b>② 记一笔</b>：买入之后对该产品的每次操作（买入 / 卖出 / 存取 / 转 / 利息 / 分红 / 费用）。保存后系统<b>直接把最新份额和最新金额改一次</b>，改完就是最终值，不用重复登记。净值型的买卖要填「本笔份额」，从银行 App 交易明细抄，系统不会用金额÷净值反推。<br>
+      <b>③ 净值 / 汇率</b>：打开 App 自动同步；发现数据不准时用资产行「校正」从银行 App 登记官方值，校正时点及更早的自动数据不会覆盖。净值一变，最新金额 = 最新份额 × 生效净值，收益与总资产跟着变；份额和买入日原值不受影响。<b>到期只提示，不会自动替你做流水或新开一期。</b>
     </div>
-    <div class="hint" style="margin-top:8px">新增表单会按你选的「分类」自动切换成对应的字段，选存款类时净值相关输入框会自动隐藏。</div>
+    <div class="hint" style="margin-top:8px">余额固定型（活期 / 定期 / 存单 / 黄金 / 房产 / 负债）没有净值，填「买入日金额」即可；外币一律按原币登记，折合人民币只用于展示。</div>
   </div>
   <div class="card">
     <div class="toolbar">
@@ -213,13 +209,13 @@ tr.rowclick.open{background:#eef4ff}
     </div>
     <form id="assetForm" class="form-grid" style="display:none;margin-bottom:14px;padding:14px;background:#fafbfc;border-radius:10px"></form>
     <div class="scroll"><table id="assetTable"><thead><tr>
-      <th>名称 / 产品</th><th>分类</th><th class="num">投入本金</th><th class="num">份额</th><th class="num">最新净值</th><th class="num">当前金额</th><th class="num" title="收益 = 当前金额 + 已卖出/已落袋 − 投入本金 − 追加投入">收益(¥) ⓘ</th><th>到期日</th><th>操作</th>
+      <th>名称 / 产品</th><th>分类</th><th class="num">投入本金</th><th class="num">最新份额</th><th class="num">最新净值</th><th class="num">最新金额</th><th class="num" title="收益 = 最新金额 + 已落袋 − 投入本金 − 追加投入">收益(¥) ⓘ</th><th>到期日</th><th>操作</th>
     </tr></thead><tbody></tbody></table></div>
   </div>
 
   <div class="foot">
     数据只保存在这台 Mac 本机，不上传任何云端，服务仅监听 127.0.0.1，手机与外网无法访问。<br>
-    备份方式：复制 data/finance.db 即可。只需在「我的理财」登记，流水、留痕、市值快照均自动维护。敏感信息建议脱敏填写。
+    备份方式：复制 data/finance.db 即可。买入日信息在「我的理财」登记，之后的每次操作用「记一笔」，系统会同步更新最新份额与最新金额并留下操作留痕。敏感信息建议脱敏填写。
   </div>
 </div>
 
@@ -235,6 +231,28 @@ tr.rowclick.open{background:#eef4ff}
     <div class="acts">
       <button class="btn ghost" id="txnCancel">取消</button>
       <button class="btn primary" id="txnSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 人工校正弹窗：从银行 App / 官方渠道抄回的数据，优先级高于自动同步 -->
+<div class="mask" id="corrMask">
+  <div class="modal">
+    <h3>人工校正 · <span id="corrAssetName"></span></h3>
+    <div class="hint" style="margin-bottom:12px">从银行 App / 对账单抄官方数据。校正值按「数据日期」受保护：自动同步的净值日期不晚于该日期时不会覆盖；日期更新的自动数据仍可进入。份额和当前市值校正会成为新锚点，该日期及以前的流水效力已包含在校正值里，不再重复计入。</div>
+    <form id="corrForm" class="form-grid">
+      <div class="field"><label>官方数据日期 *</label><input name="cDate" type="date"></div>
+      <div class="field"><label>数据来源</label><input name="cSource" value="银行APP" placeholder="如：招商银行 App / 对账单"></div>
+      <div class="field navcorr"><label>官方净值</label><input name="cNav" type="number" step="0.000001" placeholder="留空表示不校正净值"></div>
+      <div class="field navcorr"><label>官方当前份额</label><input name="cShare" type="number" step="0.0001" placeholder="留空表示不校正份额"></div>
+      <div class="field"><label>官方当前金额</label><input name="cMarket" type="number" step="0.01" placeholder="留空表示不校正当前金额"></div>
+      <div class="field" style="grid-column:1/-1"><label>校正备注</label><input name="cNote" placeholder="可空，如：2026-12-03 招行 App 持仓页"></div>
+      <div class="hint" id="corrHint" style="grid-column:1/-1">份额不从金额÷净值反推；留空的项保持原值。</div>
+    </form>
+    <div class="acts">
+      <button class="btn ghost" id="corrCancel">取消</button>
+      <button class="btn ghost" id="corrClear">清除校正</button>
+      <button class="btn primary" id="corrSave">保存校正</button>
     </div>
   </div>
 </div>
@@ -290,14 +308,17 @@ tr.rowclick.open{background:#eef4ff}
     </div>
     <div class="set-section">
       <div style="font-weight:700;margin-bottom:4px">汇率设置</div>
-      <div class="hint" style="margin-bottom:10px">把美元、港币资产折算成人民币统计。点「自动获取」抓取招行现汇买入价，也可手动修改。</div>
+      <div class="hint" style="margin-bottom:10px">把美元、港币资产折算成人民币统计。点「自动获取」抓取招行现汇买入价；手动保存按人工校正处理，牌价日期及更早的自动数据不会覆盖。</div>
       <form id="rateForm" class="form-grid">
         <div class="field"><label>美元 → 人民币</label><input name="usd" type="number" step="0.0001" placeholder="点自动获取"></div>
         <div class="field"><label>港币 → 人民币</label><input name="hkd" type="number" step="0.0001" placeholder="点自动获取"></div>
+        <div class="field"><label>官方牌价日期 *</label><input name="qdate" type="date"></div>
+        <div class="field"><label>数据来源</label><input name="rsource" value="银行APP" placeholder="如：招商银行 App"></div>
       </form>
       <div class="hint" id="rateMeta" style="margin:8px 0 4px"></div>
       <div class="acts" style="margin-top:10px">
         <button class="btn ghost" id="rateAuto">⟳ 自动获取最新汇率</button>
+        <button class="btn ghost" id="rateClear">清除汇率校正</button>
         <button class="btn primary" id="rateSave">保存汇率</button>
         <button class="btn ghost" id="rateCancel">关闭</button>
       </div>
@@ -378,12 +399,15 @@ var F = {
   aName:'名称', aCode:'产品代码型号', aCat:'分类', aOwner:'归属人', aOrg:'机构',
   aPrincipal:'投入本金', aMarket:'当前市值余额', aUpdate:'更新日期', aDue:'到期日',
   aStatus:'状态', aNote:'备注', aBuyDate:'购买日', aCurrency:'货币种类',
-  tDate:'交易日', tType:'类型', tAsset:'关联资产', tAmount:'金额', tNote:'备注',
+  tDate:'交易日', tType:'类型', tAsset:'关联资产', tAmount:'金额', tShare:'本笔份额', tNote:'备注',
   tAction:'到期动作', tPrevId:'上一期ID', tNewId:'新一期ID', tPeriod:'期次ID',
   sDate:'日期', sAsset:'资产名称', sValue:'市值', sNote:'备注', sCurrency:'货币种类',
   uTime:'时间', uTarget:'操作对象', uAction:'动作', uDetail:'变更详情', uWho:'操作人',
   rCurrency:'币种', rRate:'兑人民币汇率', rUpdate:'更新日期',
   rSource:'数据来源', rQuoteTime:'牌价时间',
+  rAutoRate:'自动汇率', rAutoTime:'自动牌价时间',
+  rCorrRate:'校正汇率', rCorrAsOf:'校正牌价时间', rCorrAt:'校正时间',
+  rCorrSource:'校正来源', rCorrNote:'校正备注',
   gMonth:'月份', gOwner:'归属人', gAsset:'总资产', gAt:'记录时间',
   oName:'归属人', oId:'归属人ID'
 };
@@ -394,26 +418,37 @@ var CATS = ['活期','定期存款','大额存单','银行理财','货币基金'
 var NAV_CATS = ['银行理财','货币基金','债券基金','股票基金','指数基金','股票','债券','保险理财'];
 function isNavCat(cat){ return NAV_CATS.indexOf(cat)>=0; }
 var DEFAULT_OWNERS = ['本人','配偶','家庭共用'];   /* 字典为空时的兜底名称 */
-/* 记一笔里的到期动作：续期 / 赎回买新 / 赎回买回，均按交易日驱动 */
-var MATURE_ACTIONS = ['续期','赎回买新','赎回买回'];
 var STATUSES = ['持有中','已到期','已赎回','已结清'];
 var CURRENCIES = ['人民币','美元','港币'];
 var CUR_SYM = {'人民币':'¥', '美元':'$', '港币':'HK$'};
+/* 记一笔对本产品「最新金额」的方向：+ 增加 / - 减少。改完即最终值，不重放历史流水。 */
 var TXN_DIR = {'利息':1,'分红':1,'存入':1,'转入':1,'买入':1,'卖出':-1,'取出':-1,'转出':-1,'费用':-1};
-/* 现金流口径：份额/市值由用户登记最新值，记一笔只记流水。
-   卖出/取出/转出/利息/分红 = 已落袋的钱（加进收益）；
-   买入/存入/转入/费用 = 追加投入（加进成本）。 */
-var TXN_CASH_IN  = {'卖出':1,'取出':1,'转出':1,'利息':1,'分红':1};
-var TXN_CASH_OUT = {'买入':1,'存入':1,'转入':1,'费用':1};
+/* 只有「买入 / 卖出」这两类操作会改变份额，且份额必须由用户直接填，绝不用金额÷净值反推 */
+var TXN_SHARE_TYPES = {'买入':1,'卖出':1};
+var TXN_NAV_CAT = false;   /* 当前「记一笔」弹窗指向的产品是否净值型 */
+/* 收益口径（收益公式用）：资金搬移类市值 ±amt 与落袋/追加 ±amt 相互抵消、收益不变；
+   利息/分红/费用已经直接改了最新金额，不再进现金流，否则收益会多算一次。 */
+var TXN_CASH_IN  = {'卖出':1,'取出':1,'转出':1};
+var TXN_CASH_OUT = {'买入':1,'存入':1,'转入':1};
+/* 展示口径（「按落袋年度」视角用）：把利息/分红/费用也列出来看现金流，但不参与收益公式 */
+var TXN_SHOW_IN  = {'卖出':1,'取出':1,'转出':1,'利息':1,'分红':1};
+var TXN_SHOW_OUT = {'买入':1,'存入':1,'转入':1,'费用':1};
 /* 流水按期次归属：一条资产记录 = 一期。优先用 tPeriod(=record_id) 精确匹配；
    旧数据没有 tPeriod 时回退按资产名匹配（兼容历史流水）。 */
+/* 流水是否属于本期：带期次ID精确匹配；老流水无ID按名字回退，但打了孤儿标记的排除
+   （删除资产时给其无ID流水打标，避免同名重建后误命中旧流水）。 */
+function txnBelongs(r, assetName, periodId){
+  var tp=txtOf(r,F.tPeriod);
+  var note=txtOf(r,F.tNote), orphan=false;
+  try{ var o=JSON.parse(note); orphan=!!(o&&o.orphan); }catch(e){}
+  if(orphan) return false;
+  return periodId
+    ? (tp ? tp===periodId : txtOf(r,F.tAsset)===assetName)
+    : (txtOf(r,F.tAsset)===assetName);
+}
 function cashSum(assetName, typeMap, periodId){
   return STORE.txn.filter(function(r){
-    var tp=txtOf(r,F.tPeriod);
-    var match = periodId
-      ? (tp ? tp===periodId : txtOf(r,F.tAsset)===assetName)  /* 本期流水带期次ID；旧流水无ID按名字归入 */
-      : (txtOf(r,F.tAsset)===assetName);
-    return match && typeMap[selOf(r,F.tType)];
+    return txnBelongs(r,assetName,periodId) && typeMap[selOf(r,F.tType)];
   }).reduce(function(s,r){ return s+num(r[F.tAmount]); },0);
 }
 function cashIn(assetName, periodId){ return cashSum(assetName, TXN_CASH_IN, periodId); }
@@ -431,10 +466,56 @@ function rid(r){ return r ? (r._id || r.record_id || '') : ''; }
 function d10(v){ if(!v) return ''; return String(v).slice(0,10); }
 function num(v){ var n = Number(v); return isNaN(n) ? 0 : n; }
 function money(v){ var n = num(v); return '¥' + n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+/* ===== 人工校正：日期归一 + 优先级读取 ===== */
+function dateKey(v){
+  if(!v) return '';
+  if(v instanceof Date) return v.getUTCFullYear()+'-'+p2(v.getUTCMonth()+1)+'-'+p2(v.getUTCDate());
+  var s=String(valOf(v)).trim();
+  var m=s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if(m) return m[1];
+  var d=new Date(s);
+  if(!isNaN(d.getTime())) return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate());
+  return '';
+}
+function p2(n){ return n<10?'0'+n:''+n; }
+function metaOf(rec){
+  var raw=txtOf(rec,F.aNote);
+  try{ var o=JSON.parse(raw); if(o&&typeof o==='object') return o; }catch(e){}
+  return {};
+}
+function corrOf(meta, key){
+  var c=meta&&meta[key];
+  if(!c||typeof c!=='object') return null;
+  var raw=c.value, v=num(raw);
+  if(raw===''||raw==null||isNaN(v)) return null;
+  return {value:v, asOf:dateKey(c.asOf||c.navDate||c.date||''),
+          at:String(c.at||''), source:String(c.source||''), note:String(c.note||'')};
+}
+function effectiveNavFromMeta(m){
+  var nav=num(m.nav), d=dateKey(m.navDate), c=corrOf(m,'navCorrection');
+  if(!c) return {nav:nav, date:d, source:'自动同步', corrected:false};
+  var autoRaw=m.autoNav, auto=autoRaw===''||autoRaw==null?nav:num(autoRaw);
+  var autoD=dateKey(m.autoNavDate||m.navDate);
+  if(!autoD || autoD<=c.asOf) return {nav:c.value, date:c.asOf||d, source:c.source||'人工校正', corrected:true};
+  return {nav:auto>0?auto:nav, date:autoD||d, source:'自动同步', corrected:false};
+}
+function effectiveNavMeta(rec){ return effectiveNavFromMeta(navMeta(rec)); }
+function corrOfRate(rec){
+  var raw=valOf(rec[F.rCorrRate]);
+  if(raw===''||raw==null||num(raw)<=0) return null;
+  return {value:num(raw), asOf:dateKey(valOf(rec[F.rCorrAsOf])||valOf(rec[F.rCorrAt])),
+          at:String(valOf(rec[F.rCorrAt])||''), source:String(valOf(rec[F.rCorrSource])||'人工校正')};
+}
+function effectiveRate(rec){
+  var c=corrOfRate(rec);
+  var autoD=dateKey(valOf(rec[F.rAutoTime])||valOf(rec[F.rQuoteTime]));
+  if(c && (!autoD || autoD<=c.asOf)) return c.value;
+  return num(valOf(rec[F.rRate]));
+}
 function rateOf(cur){
   if(cur==='人民币' || !cur) return 1;
   var hit = STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)===cur; })[0];
-  if(hit){ var v=num(hit[F.rRate]); return v>0?v:(DEFAULT_RATE[cur]||1); }
+  if(hit){ var v=effectiveRate(hit); return v>0?v:(DEFAULT_RATE[cur]||1); }
   return DEFAULT_RATE[cur]||1;
 }
 function toCNY(v, cur){ return num(v) * rateOf(cur); }
@@ -443,6 +524,14 @@ function fmtMoney(v, cur){
   return sym + n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 function opt(v){ return (v && typeof v==='object') ? (v.text||'') : (v==null?'':String(v)); }
+/* 从任意字段值取标量：兼容扁平值与 {number/text/date/select:} 包裹 */
+function valOf(v){
+  if(v && typeof v==='object'){
+    for(var k in {number:1,text:1,date:1,select:1}){ if(v[k]!==undefined) return v[k]; }
+    return '';
+  }
+  return v==null?'':v;
+}
 function txtOf(rec,key){ return opt(rec ? rec[key] : ''); }
 function selOf(rec,key){ return txtOf(rec,key); }
 function esc(s){
@@ -564,17 +653,6 @@ function audit(action, target, detail){
   DATABASE_ID=DB_AUDIT;
   return db.addRecord({ databaseId: DATABASE_ID, properties:pv }).catch(function(){});
 }
-function snapshot(assetName, value, currency){
-  if(!db) return Promise.resolve();
-  var pv={};
-  pv[F.sDate]={date:todayStr()};
-  pv[F.sAsset]={text:assetName};
-  pv[F.sValue]={number:value};
-  pv[F.sNote]={text:'自动记录'};
-  pv[F.sCurrency]={select:currency||'人民币'};
-  DATABASE_ID=DB_SNAPSHOT;
-  return db.addRecord({ databaseId: DATABASE_ID, properties:pv }).catch(function(){});
-}
 function addRecordTo(dbId, pv, target, detail){
   DATABASE_ID=dbId;
   return db.addRecord({ databaseId: DATABASE_ID, properties:pv })
@@ -590,29 +668,46 @@ function deleteRecordIn(dbId, recId, target, detail){
   return db.deleteRecord({ databaseId: DATABASE_ID, recordId:recId })
     .then(function(){ return audit('删除',target,detail); });
 }
-function saveRate(currency, rateVal){
+function saveRate(currency, rateVal, asOf, source){
   var hit = STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)===currency; })[0];
+  var old = hit ? num(hit[F.rRate]) : 0;
   var pv={};
   pv[F.rCurrency]={select:currency};
   pv[F.rRate]={number:rateVal};
   pv[F.rUpdate]={date:todayStr()};
+  pv[F.rSource]={text:source||'人工校正'};
+  pv[F.rQuoteTime]={text:asOf};
+  pv[F.rCorrRate]={number:rateVal};
+  pv[F.rCorrAsOf]={date:asOf};
+  pv[F.rCorrAt]={text:nowStr()};
+  pv[F.rCorrSource]={text:source||'人工校正'};
+  pv[F.rCorrNote]={text:''};
   return hit
-    ? updateRecordIn(DB_RATE, rid(hit), pv, '汇率设置/'+currency, currency+' 汇率 '+num(hit[F.rRate])+' → '+rateVal)
-    : addRecordTo(DB_RATE, pv, '汇率设置/'+currency, '设置 '+currency+' 汇率 '+rateVal);
+    ? updateRecordIn(DB_RATE, rid(hit), pv, '汇率设置/'+currency,
+        currency+' 人工校正 '+old+' → '+rateVal+'（官方牌价日期 '+asOf+'，来源 '+source+'）')
+    : addRecordTo(DB_RATE, pv, '汇率设置/'+currency,
+        '人工校正 '+currency+' '+rateVal+'（官方牌价日期 '+asOf+'）');
 }
 function rateMetaText(){
   var usd=STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)==='美元'; })[0];
   if(!usd) return '尚未获取汇率，点「自动获取」从招商银行牌价抓取。';
-  var src=txtOf(usd,F.rSource), qt=txtOf(usd,F.rQuoteTime), up=d10(usd[F.rUpdate]);
-  return '来源：'+(src||'手动设置')+(qt?' · 牌价时间 '+qt:'')+(up?' · 更新于 '+up:'');
+  var c=corrOfRate(usd), src=txtOf(usd,F.rSource), qt=txtOf(usd,F.rQuoteTime), up=d10(usd[F.rUpdate]);
+  var parts=['来源：'+(src||'手动设置')+(qt?' · 牌价时间 '+qt:'')+(up?' · 更新于 '+up:'')];
+  if(c) parts.push('人工校正 '+c.value+'（牌价日期 '+c.asOf+'，来源 '+c.source+'）');
+  var auto=num(valOf(usd[F.rAutoRate])), at=dateKey(valOf(usd[F.rAutoTime]));
+  if(auto>0) parts.push('最近自动值 '+auto+(at?'（'+at+'）':''));
+  return parts.join('；');
 }
 function openRate(){
   renderOwnerList();
   var f=document.getElementById('rateForm');
   var usd=STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)==='美元'; })[0];
   var hkd=STORE.rate.filter(function(r){ return selOf(r,F.rCurrency)==='港币'; })[0];
-  f.elements.namedItem('usd').value = usd ? num(usd[F.rRate]) : DEFAULT_RATE['美元'];
-  f.elements.namedItem('hkd').value = hkd ? num(hkd[F.rRate]) : DEFAULT_RATE['港币'];
+  f.elements.namedItem('usd').value = usd ? effectiveRate(usd) : DEFAULT_RATE['美元'];
+  f.elements.namedItem('hkd').value = hkd ? effectiveRate(hkd) : DEFAULT_RATE['港币'];
+  var uc=usd?corrOfRate(usd):null;
+  f.elements.namedItem('qdate').value = uc&&uc.asOf ? uc.asOf : todayStr();
+  f.elements.namedItem('rsource').value = uc&&uc.source ? uc.source : '银行APP';
   document.getElementById('rateMeta').textContent=rateMetaText();
   document.getElementById('rateMask').classList.add('show');
 }
@@ -705,11 +800,14 @@ function autoRate(){
     return loadAll().then(function(){
       refreshAll();
       var f=document.getElementById('rateForm');
-      if(r.rates['美元']) f.elements.namedItem('usd').value=r.rates['美元'];
-      if(r.rates['港币']) f.elements.namedItem('hkd').value=r.rates['港币'];
-      document.getElementById('rateMeta').textContent=
-        '来源：'+(r.source||'自动抓取')+(r.time?' · 牌价时间 '+r.time:'')+' · 抓取于 '+(r.at||'');
-      setSync(true,'汇率已更新 · '+r.source);
+      ['美元','港币'].forEach(function(cur){
+        var hit=STORE.rate.filter(function(x){return selOf(x,F.rCurrency)===cur;})[0];
+        if(hit) f.elements.namedItem(cur==='美元'?'usd':'hkd').value=effectiveRate(hit);
+      });
+      var tip='来源：'+(r.source||'自动抓取')+(r.time?' · 牌价时间 '+r.time:'')+' · 抓取于 '+(r.at||'');
+      if(r.protected&&r.protected.length) tip+='；'+r.protected.join('；')+'（已保留人工校正值）';
+      document.getElementById('rateMeta').textContent=tip;
+      setSync(true,'汇率同步完成 · '+(r.protected&&r.protected.length?'含人工校正保护':'已更新'));
     });
   }).catch(function(){ btn.textContent=old; btn.disabled=false; setSync(false,'汇率抓取失败'); });
 }
@@ -717,10 +815,26 @@ function saveRates(){
   var f=document.getElementById('rateForm');
   var usd=num(f.elements.namedItem('usd').value);
   var hkd=num(f.elements.namedItem('hkd').value);
+  var asOf=dateKey(f.elements.namedItem('qdate').value);
+  var source=(f.elements.namedItem('rsource').value||'').trim()||'银行APP';
   if(usd<=0 || hkd<=0){ alert('汇率必须大于 0'); return; }
-  Promise.all([saveRate('美元',usd), saveRate('港币',hkd)])
+  if(!asOf){ alert('请填写官方牌价日期'); return; }
+  Promise.all([saveRate('美元',usd,asOf,source), saveRate('港币',hkd,asOf,source)])
     .then(function(){ closeRate(); afterWrite(); })
     .catch(function(){ setSync(false,'汇率保存失败'); });
+}
+function clearRateCorrection(){
+  askConfirm('清除汇率校正','确认清除美元/港币的人工校正，恢复自动汇率优先？操作会留痕。',function(){
+    var jobs=['美元','港币'].map(function(cur){
+      var hit=STORE.rate.filter(function(r){return selOf(r,F.rCurrency)===cur;})[0];
+      if(!hit) return Promise.resolve();
+      var pv={};
+      [F.rCorrRate,F.rCorrAsOf,F.rCorrAt,F.rCorrSource,F.rCorrNote].forEach(function(k){ pv[k]=''; });
+      return updateRecordIn(DB_RATE,rid(hit),pv,'汇率设置/'+cur,'清除人工校正，恢复自动汇率优先');
+    });
+    Promise.all(jobs).then(function(){ closeRate(); afterWrite(); })
+      .catch(function(){ setSync(false,'清除汇率校正失败'); });
+  });
 }
 
 /* 计算层 */
@@ -775,67 +889,6 @@ function dueList(owner){
   });
   return out;
 }
-/* 月度资产走势：只存「某月 × 某归属人 → 总资产」一条，同步时先删后增，
-   不再逐笔累加快照（旧快照会重复记录，导致纵轴虚高）。 */
-function monthKey(){
-  var d=new Date();
-  function p(n){return n<10?'0'+n:''+n;}
-  return d.getFullYear()+'-'+p(d.getMonth()+1);
-}
-function recordTrend(){
-  if(!db) return Promise.resolve();
-  var month=monthKey(), at=nowStr();
-  var scopes=['汇总'];
-  STORE.owners.forEach(function(o){ var id=ownerIdOf(o); if(id && scopes.indexOf(id)<0) scopes.push(id); });
-  /* 从库里实时读当月旧记录再删（不依赖 STORE 缓存），保证连续/并发触发也幂等 */
-  return queryAll(DB_TREND).then(function(all){
-    var old=all.filter(function(r){ return txtOf(r,F.gMonth)===month; });
-    var chain=Promise.resolve();
-    old.forEach(function(r){
-      chain=chain.then(function(){ return db.deleteRecord({databaseId:DB_TREND,recordId:rid(r)}).catch(function(){}); });
-    });
-    scopes.forEach(function(scope){
-      chain=chain.then(function(){
-        var pv={};
-        pv[F.gMonth]={text:month};
-        pv[F.gOwner]={text:scope};
-        pv[F.gAsset]={number:Math.round(calcTotals(scope).asset*100)/100};
-        pv[F.gAt]={text:at};
-        return db.addRecord({databaseId:DB_TREND,properties:pv}).catch(function(){});
-      });
-    });
-    return chain;
-  });
-}
-/* 走势按「资金持有时间」而非登记时间：每笔资产从它的购买日起计入，
-   纵轴 = 截至该月已买入资产按当前市值的合计（折人民币，排除负债与已结清）。
-   系统只存当前市值、不存历史每日市值，所以这条线反映的是资金随时间投入累积
-   的过程，不是历史真实市值波动；口径在图上明示。
-   trend 表仍保留每次同步的月度快照写入，作为将来进行时对照的数据积累。 */
-function trendData(owner){
-  var scope=(owner||CUR_OWNER), thisMonth=monthKey();
-  var add={};   /* 购买月 -> 该月新买入资产的当前市值 */
-  STORE.assets.forEach(function(r){
-    if(isArchived(r) || !inOwnerScope(r,scope) || isLiab(selOf(r,F.aCat))) return;
-    var buy=d10(r[F.aBuyDate]), m=buy?buy.slice(0,7):'';
-    if(!/^\d{4}-\d{2}$/.test(m)) m=thisMonth;  /* 未填购买日：归入当前月，保证末端与汇总自洽 */
-    var v=toCNY(r[F.aMarket], selOf(r,F.aCurrency));
-    add[m]=(add[m]||0)+v;
-  });
-  var keys=Object.keys(add).sort();
-  if(!keys.length) return [];
-  /* 从最早购买月铺到当前月，中间无新增的月份沿用累计（阶梯曲线） */
-  var first=keys[0], y=parseInt(first.slice(0,4),10), mo=parseInt(first.slice(5,7),10);
-  var cy=parseInt(thisMonth.slice(0,4),10), cm=parseInt(thisMonth.slice(5,7),10);
-  var out=[], running=0, guard=0;
-  while((y<cy || (y===cy && mo<=cm)) && guard++<600){
-    var key=y+'-'+(mo<10?'0'+mo:''+mo);
-    running += (add[key]||0);
-    out.push({d:key, v:Math.round(running*100)/100});
-    mo++; if(mo>12){ mo=1; y++; }
-  }
-  return out;
-}
 function buildAdvice(owner){
   var scope=owner||CUR_OWNER;
   var inScope=function(r){ return !isArchived(r) && inOwnerScope(r,scope); };
@@ -858,6 +911,10 @@ function buildAdvice(owner){
   if(staleDays.length){
     var worst=staleDays.slice().sort(function(a,b){return b.days-a.days;})[0];
     out.push('有 '+staleDays.length+' 笔产品的净值日期已超过 10 天未更新（最久的是「'+worst.name+'」，停在 '+worst.date+'），市值可能不是实时值，建议点「立即同步」或核对产品代码。');
+  }
+  /* 数据未更新时先加前提：结构比例照算，但不据旧值下收益/处置结论 */
+  if(dataFreshness().stale){
+    out.push('⚠ 净值或汇率数据未更新，以上比例仅按最近一次同步值计算；在同步之前，本页不据此判断收益好坏或到期如何处置。');
   }
   var cash=(bd['活期']||0)+(bd['货币基金']||0);
   var cashRatio= totalAsset>0 ? cash/totalAsset : 0;
@@ -891,11 +948,51 @@ function renderOwnerTabs(){
     return '<button class="tab'+(t.id===CUR_OWNER?' on':'')+'" data-owner="'+esc(t.id)+'">'+esc(t.name)+'</button>';
   }).join('');
 }
+/* 市场数据新鲜度：净值用净值日期（>10 天算陈旧），汇率用牌价时间/更新日期（>30 天算陈旧）。
+   只标注、不外推估算；陈旧时结构体检会加前提，不拿旧值下肯定结论。 */
+/* 牌价时间可能是 ISO 日期，也可能是 RFC1123（Mon, 30 Nov 2026 00:02:32 +0000），统一归一成 YYYY-MM-DD */
+function marketDate(v){
+  var s=String(v||'').trim(); if(!s) return '';
+  if(/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);
+  var d=new Date(s);
+  return isNaN(d.getTime())?'':d.toISOString().slice(0,10);
+}
+function dataFreshness(){
+  var today=new Date(), navOk=[], staleNav=[], staleRate=[];
+  STORE.assets.forEach(function(r){
+    if(isArchived(r)||!isNavCat(selOf(r,F.aCat))) return;
+    var d=navMeta(r).navDate; if(!d) return;
+    var gap=Math.floor((today-new Date(d+'T00:00:00').getTime())/86400000);
+    if(isNaN(gap)) return;
+    if(gap>10) staleNav.push({name:selOf(r,F.aName),date:d,days:gap}); else navOk.push(d);
+  });
+  STORE.rate.forEach(function(r){
+    if(selOf(r,F.rCurrency)==='人民币') return;
+    var d=marketDate(txtOf(r,F.rQuoteTime))||d10(r[F.rUpdate]); if(!d) return;
+    var gap=Math.floor((today-new Date(d+'T00:00:00').getTime())/86400000);
+    if(!isNaN(gap)&&gap>30) staleRate.push({cur:selOf(r,F.rCurrency),date:d,days:gap});
+  });
+  return {asOf:navOk.length?navOk.slice().sort().pop():'', staleNav:staleNav, staleRate:staleRate,
+          stale:(staleNav.length+staleRate.length)>0};
+}
 function renderStats(){
   var t=calcTotals(CUR_OWNER);
   document.getElementById('statAsset').textContent=money(t.asset);
   document.getElementById('statDebt').textContent=money(t.debt);
   document.getElementById('statNet').textContent=money(t.net);
+  var el=document.getElementById('dataAsOf');
+  if(!el) return;
+  var fr=dataFreshness(), parts=[];
+  parts.push(fr.asOf?'净值数据截至 '+fr.asOf+'，折合人民币按最近一次同步的汇率':'净值/汇率按最近一次同步值计算');
+  if(fr.staleNav.length){
+    var w=fr.staleNav.slice().sort(function(a,b){return b.days-a.days;})[0];
+    parts.push('⚠ '+fr.staleNav.length+' 笔净值超过 10 天未更新（最久「'+w.name+'」停在 '+w.date+'），相关市值与收益仅作参考');
+  }
+  if(fr.staleRate.length){
+    parts.push('⚠ '+fr.staleRate.map(function(x){return x.cur+'('+x.date+')';}).join('、')+' 汇率超过 30 天未更新，折合人民币金额仅作参考');
+  }
+  el.textContent=parts.join('　·　');
+  el.style.color=fr.stale?'#b45309':'';
 }
 function renderPie(){
   var bd=catBreakdown(CUR_OWNER);
@@ -931,38 +1028,6 @@ function renderRemind(){
   var scoped=STORE.assets.filter(function(r){ return !isArchived(r) && inOwnerScope(r,CUR_OWNER); });
   if(!scoped.length) html+='<div class="hint">该归属人下暂无资产，登记后会提示到期与临期项目。</div>';
   box.innerHTML=html;
-}
-function renderTrend(){
-  var box=document.getElementById('trendBox');
-  if(!box) return;
-  var data=trendData(CUR_OWNER);
-  if(data.length<2){ box.innerHTML='<div class="empty">按购买日铺开资产走势：目前登记的资产都在同一买入月份，补上更早的购买日后即可看到资金随持有时间的累积曲线。</div>'; return; }
-  var W=640,H=200,pad=36;
-  var vals=data.map(function(x){return x.v;});
-  var min=Math.min.apply(null,vals), max=Math.max.apply(null,vals);
-  if(min===max){min-=1;max+=1;}
-  var range=max-min;
-  var pts=data.map(function(x,i){
-    var px=pad + i*(W-2*pad)/(data.length-1);
-    var py=H-pad - (x.v-min)/range*(H-2*pad);
-    return [px,py,x];
-  });
-  var line=pts.map(function(p,i){return (i?'L ':'M ')+p[0].toFixed(1)+' '+p[1].toFixed(1);}).join(' ');
-  var area=line+' L '+pts[pts.length-1][0].toFixed(1)+' '+(H-pad)+' L '+pts[0][0].toFixed(1)+' '+(H-pad)+' Z';
-  var dots=pts.map(function(p){return '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.5" fill="#2563eb"/>';}).join('');
-  var labels=pts.map(function(p,i){
-    if(data.length>6 && i%Math.ceil(data.length/6)!==0 && i!==data.length-1) return '';
-    return '<text x="'+p[0].toFixed(1)+'" y="'+(H-10)+'" font-size="10" text-anchor="middle" fill="#6b7280">'+esc(p[2].d)+'</text>';
-  }).join('');
-  box.innerHTML='<svg width="100%" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet">'+
-    '<line x1="'+pad+'" y1="'+(H-pad)+'" x2="'+(W-pad)+'" y2="'+(H-pad)+'" stroke="#e5e7eb"/>'+
-    '<path d="'+area+'" fill="rgba(37,99,235,.10)"/>'+
-    '<path d="'+line+'" fill="none" stroke="#2563eb" stroke-width="2.5"/>'+dots+labels+
-    '<text x="2" y="14" font-size="10" fill="#6b7280">'+money(max)+'</text>'+
-    '<text x="2" y="'+(H-pad)+'" font-size="10" fill="#6b7280">'+money(min)+'</text></svg>'+
-    '<div class="hint" style="margin-top:6px">横轴为购买月份（从最早买入到本月）；纵轴为「截至该月已买入资产」的当前市值合计，按持有时间累积。'+
-    '系统只保存当前市值、不存历史市值，故此线反映资金随时间的投入累积，非历史净值波动；'+
-    '末端与上方总资产一致（¥'+num(data[data.length-1].v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})+', 未含负债）。</div>';
 }
 function renderAdvice(){
   document.getElementById('adviceBox').innerHTML='<ul>'+buildAdvice(CUR_OWNER).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>';
@@ -1182,13 +1247,17 @@ function annualized(x){
   if(x.rate===null || x.days<30 || x.rate<=-1) return null;
   return Math.pow(1+x.rate,365/x.days)-1;
 }
+/* 组合年化 = Σ收益 ÷ Σ(成本 × 持有天数 ÷ 365)，即「金额加权时间收益」。
+   持有时间直接进分母，短周期的高年化不会主导汇总；不改总资产与单期收益。 */
 function weightedAnnual(list){
-  var sum=0, weight=0;
+  var gainSum=0, timeCost=0;
   list.forEach(function(x){
-    var a=annualized(x);
-    if(a!==null){ sum+=a*x.costCNY; weight+=x.costCNY; }
+    if(x.costCNY<=0) return;
+    var days=Math.max(1, x.days||0);
+    gainSum += x.gainCNY;
+    timeCost += x.costCNY*days/365;
   });
-  return weight>0 ? sum/weight : null;
+  return timeCost>0 ? gainSum/timeCost : null;
 }
 function gainRows(owner){
   return STORE.assets.filter(function(r){ return inOwnerScope(r,owner||CUR_OWNER); }).map(gainOf);
@@ -1234,7 +1303,7 @@ function cashYearAgg(owner){
   var m={};
   STORE.txn.forEach(function(t){
     var typ=selOf(t,F.tType);
-    if(!TXN_CASH_IN[typ] && !TXN_CASH_OUT[typ]) return;
+    if(!TXN_SHOW_IN[typ] && !TXN_SHOW_OUT[typ]) return;
     var period=txtOf(t,F.tPeriod), nm=txtOf(t,F.tAsset);
     var oid=period?idOwner[period]:nameOwner[nm];
     if(owner!=='汇总' && oid!==owner) return;
@@ -1242,7 +1311,7 @@ function cashYearAgg(owner){
     var y=(d10(t[F.tDate])||d10(t['日期'])).slice(0,4)||'未填';
     var cur=period?(idCur[period]||'人民币'):(nameCur[nm]||'人民币');
     if(!m[y]) m[y]={in:0,out:0,n:0};
-    m[y][TXN_CASH_IN[typ]?'in':'out']+=toCNY(num(t[F.tAmount]),cur);
+    m[y][TXN_SHOW_IN[typ]?'in':'out']+=toCNY(num(t[F.tAmount]),cur);
     m[y].n++;
   });
   return m;
@@ -1289,7 +1358,7 @@ function renderGain(){
         '<td class="num '+gainCls(rate)+'">'+pctText(rate)+'</td>'+
         '<td class="num '+gainCls(yr)+'">'+pctText(yr)+'</td></tr>';
     }).join('');
-    note.textContent='按资产的购买日年份分组（含已结清期次），用来看各年投入的累计表现；年化按各组成本加权持有天数估算，不代表单一年份的实际回报。';
+    note.textContent='按资产的购买日年份分组（含已结清期次），用来看各年投入的累计表现；年化=该组收益÷该组(成本×持有天数÷365)，不代表单一年份的实际回报。';
   } else {
     head='<th>落袋年份</th><th class="num">笔数</th><th class="num">已落袋(¥)</th><th class="num">追加投入(¥)</th><th class="num">净现金流(¥)</th>';
     var cm=cashYearAgg(CUR_OWNER);
@@ -1312,7 +1381,6 @@ function detailHTML(recId){
     var tp=txtOf(r,F.tPeriod);
     return tp ? tp===recId : txtOf(r,F.tAsset)===assetName;
   }).slice().reverse();
-  var sn=STORE.snapshot.filter(function(r){ return txtOf(r,F.sAsset)===assetName; }).slice().reverse();
   var au=STORE.audit.filter(function(r){ return txtOf(r,F.uTarget).indexOf(assetName)>=0; }).slice().reverse();
   var h='<div class="detail-inner">';
   var meta=navMeta(curRec||{}), track=navTrack(curRec||{});
@@ -1321,20 +1389,31 @@ function detailHTML(recId){
   if(curRec){
     var dCur=cur, dMv=num(curRec[F.aMarket]), dCny=toCNY(dMv,dCur);
     var dBuy=d10(curRec[F.aBuyDate]), dOrg=txtOf(curRec,F.aOrg), dOwner=selOf(curRec,F.aOwner);
-    h+='<h4>基本信息</h4><div class="binding" style="line-height:1.9">'+
+    h+='<h4>买入日登记信息（原始值，系统不改写）</h4><div class="binding" style="line-height:1.9">'+
       '购买日：<b>'+esc(dBuy||'—')+'</b>　币种：<b>'+esc(dCur)+'</b>'+
       (dOwner?'　归属人：<b>'+esc(ownerLabel(dOwner))+'</b>':'')+
       (dOrg?'　机构：<b>'+esc(dOrg)+'</b>':'')+'<br>'+
-      '投入本金：<b>'+fmtMoney(num(curRec[F.aPrincipal]),dCur)+'</b>　当前金额：<b>'+fmtMoney(dMv,dCur)+'</b>'+
-      (dCur!=='人民币'?'（≈ '+money(dCny)+'）':'')+
+      '投入本金：<b>'+fmtMoney(num(curRec[F.aPrincipal]),dCur)+'</b>　'+
+      '买入日金额：<b>'+fmtMoney(meta.baseAmount===''?dMv:num(meta.baseAmount),dCur)+'</b>'+
+      (dIsNav?'　买入份额：<b>'+esc(meta.baseShare===''?(meta.share||'—'):meta.baseShare)+'</b>':'')+
+      '</div>';
+    h+='<h4>最新值（由记一笔与净值同步更新）</h4><div class="binding" style="line-height:1.9">'+
+      '最新金额：<b>'+fmtMoney(dMv,dCur)+'</b>'+(dCur!=='人民币'?'（≈ '+money(dCny)+'）':'')+
+      (dIsNav?'　最新份额：<b>'+esc(meta.share||'—')+'</b>':'')+
+      (meta.sharePending?'<br><span style="color:var(--warn)">⚠ 有流水未填份额，份额未核对；请在「改」里按银行 App 校正一次</span>':'')+
+      '<br><span class="hint">买入日原值保持不变；买入后的操作见下方流水，净值变化只按「最新份额 × 最新净值」估值。</span>'+
       '</div>';
   }
   if(dIsNav && (track || meta.share || meta.nav)){
+    var en=effectiveNavMeta(curRec||{});
     h+='<h4>净值跟踪</h4>';
     h+='<div class="binding" style="line-height:1.9">'+
-      '净值代码：<b>'+esc(track||'未填')+'</b>　份额：<b>'+esc(meta.share||'未填')+'</b><br>'+
-      '最新净值：<b>'+esc(meta.nav||'未填')+'</b>　净值日期：<b>'+esc(meta.navDate||'未填')+'</b>'+
-      (num(meta.share)>0&&num(meta.nav)>0 ? '<br><span style="color:var(--brand)">自动市值 = 份额 × 净值 = '+fmtMoney(num(meta.share)*num(meta.nav),cur)+'</span>':'')+
+      '净值代码：<b>'+esc(track||'未填')+'</b>　产品来源：<b>'+esc(navSrc(curRec||{}))+'</b><br>'+
+      '生效净值：<b>'+esc(en.nav||'未填')+'</b>　数据日期：<b>'+esc(en.date||'未填')+'</b>'+
+      (en.corrected?' <span class="hist-tag">人工校正 · '+esc(en.source)+'</span>':'')+
+      (num(meta.share)>0&&en.nav>0 ? '<br><span style="color:var(--brand)">估值 = 最新份额 '+esc(meta.share)+' × 生效净值 '+esc(en.nav)+' = '+fmtMoney(num(meta.share)*en.nav,cur)+'</span>':'')+
+      (corrOf(meta,'shareCorrection')||corrOf(meta,'valueCorrection')
+        ? '<br><span class="hint">当前份额/金额已按人工校正锚点重新起算，锚点日及以前的流水不再重复计入。</span>' : '')+
       '</div>';
   }
   h+='<h4>交易流水（'+tx.length+'）</h4>';
@@ -1346,12 +1425,6 @@ function detailHTML(recId){
     });
     h+='</tbody></table>';
   } else h+='<div class="hint">暂无流水，点「记一笔」添加。</div>';
-  h+='<h4>市值变化（'+sn.length+'）</h4>';
-  if(sn.length){
-    h+='<table><thead><tr><th>日期</th><th class="num">市值</th><th>备注</th></tr></thead><tbody>';
-    sn.forEach(function(r){ h+='<tr><td>'+esc(d10(r[F.sDate]))+'</td><td class="num">'+fmtMoney(r[F.sValue],cur)+'</td><td>'+esc(txtOf(r,F.sNote))+'</td></tr>'; });
-    h+='</tbody></table>';
-  } else h+='<div class="hint">改动当前金额会自动记录一条市值。</div>';
   h+='<h4>操作留痕（'+au.length+'）</h4>';
   if(au.length){
     h+='<table><thead><tr><th>时间</th><th>动作</th><th>详情</th></tr></thead><tbody>';
@@ -1406,6 +1479,7 @@ function renderMainTable(){
       '<td>'+esc(d10(r[F.aDue]))+'</td>'+
       '<td>'+
         '<button class="btn mini txn" data-txn="'+esc(id)+'">记一笔</button> '+
+        '<button class="btn mini ghost" data-corr="'+esc(id)+'">校正</button> '+
         '<button class="btn mini ghost" data-edit="'+esc(id)+'">改</button> '+
         '<button class="btn mini danger" data-del="'+esc(id)+'">删</button>'+
       '</td></tr>';
@@ -1416,12 +1490,13 @@ function renderMainTable(){
 
 /* 调度中心 */
 function refreshAll(){
-  renderOwnerTabs(); renderStats(); renderPie(); renderRemind(); renderTrend(); renderGain(); renderAdvice(); renderAiLocal(); renderMainTable();
+  renderOwnerTabs(); renderStats(); renderPie(); renderRemind(); renderGain(); renderAdvice(); renderAiLocal(); renderMainTable();
 }
 function afterWrite(){
   hideForm('assetForm');
   closeTxn();
-  loadAll().then(function(){ return recordTrend(); }).then(function(){ return loadAll(); }).then(refreshAll);
+  closeCorr();
+  loadAll().then(refreshAll);
 }
 function setSync(ok,text){
   document.getElementById('syncDot').style.background=ok?'#86efac':'#fca5a5';
@@ -1434,6 +1509,8 @@ var LAST_SYNC=null;   /* 最近一次同步结果，供「结果」按钮随时�
 /* 把后端失败原因翻译成人话 + 给出可操作建议 */
 function friendlyWhy(raw){
   var s=String(raw||'');
+  if(/人工校正|校正日期|校正值/.test(s))
+    return '这条自动数据的日期不晚于你的人工校正日期，系统保留了校正值没有被覆盖。要恢复自动优先，需要手动删除对应校正登记。';
   if(/验证失败|验证码|captcha|滑块/i.test(s))
     return '中国理财网触发了验证码风控，暂时拒绝查询。多为短时间查询太频繁所致，稍后（几十分钟）再试即可；净值本身不会丢。';
   if(/缺少产品登记编码|产品登记编码|登记编码/i.test(s))
@@ -1461,8 +1538,8 @@ function syncToast(r){
   var ok=nv.success||0, fail=nv.fail||0, skip=nv.skip||0;
   var parts=['净值更新 '+ok+' 条'];
   if(fail) parts.push(fail+' 条失败');
-  if(skip) parts.push(skip+' 条无需抓取');
-  parts.push('汇率'+(rt.ok?'已更新':'未更新'));
+  if(skip) parts.push(skip+' 条无需抓取/校正保护');
+  parts.push('汇率'+(rt.ok?'已同步':'未更新')+((rt.protected&&rt.protected.length)?'（含人工校正保护）':''));
   return {text:parts.join(' · ')+(fail?'（点「结果」看失败原因）':''), ok:fail===0 && rt.ok!==false};
 }
 
@@ -1497,15 +1574,16 @@ function openSyncDetail(r){
     });
     h+='</div>';
 
-    h+='<div class="sync-sec skip"><h4>⏭ 无需抓取 <span class="cnt">'+skipList.length+'</span></h4>';
+    h+='<div class="sync-sec skip"><h4>⏭ 无需抓取 / 校正保护 <span class="cnt">'+skipList.length+'</span></h4>';
     if(!skipList.length) h+='<div class="sync-empty">无</div>';
     skipList.forEach(function(x){
       h+='<div class="sync-row"><span class="nm">'+esc(x.name||'')+'</span><span class="info">'+esc(x.msg||'已跳过')+'</span></div>';
     });
     h+='</div>';
 
-    h+='<div class="sync-tip">汇率：'+(rt.ok?'已更新':'未更新')+(rt.source?'（来源：'+esc(rt.source)+'）':'')+'。'+
-       '「无需抓取」的是存款类（无净值）和已改为手工维护净值的其他银行理财——这类请按银行 App 显示的净值在「改」里填写，不参与自动抓取。</div>';
+    h+='<div class="sync-tip">汇率：'+(rt.ok?'已同步':'未更新')+(rt.source?'（来源：'+esc(rt.source)+'）':'')+
+       ((rt.protected&&rt.protected.length)?'；人工校正保护：'+esc(rt.protected.join('；')):'')+'。'+
+       '「无需抓取」的是存款类、手工维护型净值产品，以及净值日期未晚于人工校正日期、被保护而未覆盖的产品。</div>';
     box.innerHTML=h;
   }
   document.getElementById('syncMask').classList.add('show');
@@ -1519,13 +1597,15 @@ function field(label,inner,cls){ return '<div class="field'+(cls?' '+cls:'')+'">
 function buildAssetForm(){
   document.getElementById('assetForm').innerHTML=
     '<div class="navtip" style="grid-column:1/-1;background:#f0f7ff;border:1px solid #d5e5ff;border-radius:8px;padding:10px 12px;font-size:12px;color:#1e40af;line-height:1.7">'+
-      '<b>只填银行 App 上看得到的东西，分两种情况：</b><br>'+
-      '· <b>中银理财 / 汇丰基金</b>（能自动更新）→ 填「净值代码」（App 上的产品/销售代码）+「持有份额」，净值每天自动抓，不用管。<br>'+
-      '· <b>其他银行理财</b>（浦银/交银/招银/浙银/长吉等）→ 最省事是填「产品登记编码」（C 或 Z 开头共 14 位，产品说明书/合同上有），填了就<b>每天自动抓净值</b>，不用再管。没有登记编码时，退而求其次填「持有份额」+「当前净值」，市值按份额×净值算，不自动抓也不报错。<br>'+
-      '带 * 的建议填，没填也能保存。'+
+      '<b>这里填的都是买入那一刻的信息</b>（第 0 号流水），不会随之后的交易或净值波动被改写。'+
+      '买入后的每次操作请用资产行的「记一笔」登记；净值由打开 App 自动同步，系统据此算出最新份额与最新金额，单独显示，不覆盖这里的原值。'+
+      '发现自动数据不准时，用资产行的「校正」从银行 App 抄回官方数据；校正值优先于自动同步，不改写买入日原值。<br>'+
+      '· <b>中银理财 / 汇丰基金</b>（能自动更新）→ 填「净值代码」（App 上的产品/销售代码）+「买入份额」，净值自动抓，不用管。<br>'+
+      '· <b>其他银行理财</b>（浦银/交银/招银/浙银/长吉等）→ 填「产品登记编码」（C 或 Z 开头共 14 位）就能自动抓；没有就填「买入份额」+「当前净值」，按份额×净值算，不自动抓也不报错。<br>'+
+      '<b>份额请从银行 App 持仓页或买入确认单直接抄</b>，系统绝不会用金额÷净值反推。带 * 的建议填，没填也能保存。'+
     '</div>'+
     '<div class="fixedtip" style="grid-column:1/-1;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 12px;font-size:12px;color:#166534;line-height:1.7">'+
-      '<b>余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 各类负债）：没有净值，不用填净值代码、份额、净值。<b>只需填「当前金额」</b>（存款就填银行 App 显示的余额），系统不会显示「待更新」。'+
+      '<b>余额固定型</b>（定期存款 / 大额存单 / 活期 / 黄金 / 房产 / 各类负债）：没有净值，不用填净值代码、份额、净值。<b>只需填「买入日金额」</b>（买入/存入时的金额），系统不会显示「待更新」。之后的存入、取出、利息请用「记一笔」登记。'+
     '</div>'+
     field('名称 *','<input name="aName" required placeholder="如：中银理财美元日日开">')+
     field('分类 *',selHTML('aCat',CATS,'银行理财'))+
@@ -1534,11 +1614,11 @@ function buildAssetForm(){
     field('① 产品来源 *',selHTML('aSrc',['中银理财','汇丰基金','浙银等其他银行理财'],'中银理财'),'navfield')+
     field('② 净值代码 *','<input name="aTrack" placeholder="如 QQGPJUSDRKI / ZYD3202A">','navfield track-field')+
     field('产品登记编码（选填）','<input name="aRegCode" placeholder="C 或 Z 开头共14位，填了就能自动抓">','navfield regcode-field')+
-    field('③ 持有份额 *','<input name="aShare" type="number" step="0.0001" placeholder="如 47998.65">','navfield')+
-    field('④ 最新净值','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">','navfield')+
+    field('③ 买入份额','<input name="aShare" type="number" step="0.0001" placeholder="买入确认单上的份额，如 47998.65">','navfield')+
+    field('④ 当前净值（自动/历史值）','<input name="aNav" type="number" step="0.000001" placeholder="如 1.110792">','navfield')+
     field('净值日期','<input name="aNavDate" type="date">','navfield')+
     field('投入本金','<input name="aPrincipal" type="number" step="0.01" placeholder="0.00">')+
-    field('当前金额 *','<input name="aMarket" type="number" step="0.01" placeholder="净值型可留空（份额×净值）；余额型必填">')+
+    field('买入日金额','<input name="aMarket" type="number" step="0.01" placeholder="净值型可留空（份额×净值）；余额型必填">')+
     field('购买日','<input name="aBuyDate" type="date">')+
     field('更新日期','<input name="aUpdate" type="date">')+
     field('到期日','<input name="aDue" type="date">')+
@@ -1595,35 +1675,90 @@ function syncAssetFormBySrc(){
   if(trackLabel) trackLabel.textContent=other?'② 净值代码（选填）':(src==='汇丰基金'?'② 基金代码 *':'② 净值代码 *');
   /* 当前净值标签：其他银行理财时强调必填 */
   var navLabel=navField?navField.querySelector('label'):null;
-  if(navLabel) navLabel.textContent=other?'④ 当前净值（银行 App 持仓页抄）':'④ 最新净值';
+  if(navLabel) navLabel.textContent=other?'④ 当前净值（手工维护）':'④ 当前净值（同步/历史值）';
 }
-function buildTxnForm(){
+function buildTxnForm(rec){
+  TXN_NAV_CAT=isNavCat(selOf(rec,F.aCat));
   document.getElementById('txnForm').innerHTML=
-    field('动作',selHTML('tActionSel',['普通记账'].concat(MATURE_ACTIONS),'普通记账'))+
     field('交易日 *','<input name="tDate" type="date">')+
     '<div class="field" id="tTypeField">'+'<label>类型</label>'+selHTML('tType',Object.keys(TXN_DIR),'利息')+'</div>'+
     field('金额 *','<input name="tAmount" type="number" step="0.01" placeholder="0.00">')+
+    '<div class="field" id="tShareField" style="display:none"><label>本笔份额 *</label>'+
+      '<input name="tShare" type="number" step="0.0001" placeholder="从银行 App 交易明细抄"></div>'+
     field('备注','<input name="tNote" placeholder="可空">')+
     '<div style="grid-column:1/-1"><div class="hint" id="txnDirHint"></div></div>'+
-    '<div id="matureFields" class="set-grid" style="grid-column:1/-1;display:none;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px">'+
-      '<div class="hint" style="grid-column:1/-1" id="matureTip"></div>'+
-      field('新投入本金 *','<input name="tNewPrincipal" type="number" step="0.01" placeholder="续投/新买的本金，默认=到账金额">')+
-      field('新到期日','<input name="tNewDue" type="date">')+
-      field('新份额','<input name="tNewShare" type="number" step="0.0001" placeholder="可空，沿用原份额">')+
-      field('新净值','<input name="tNewNav" type="number" step="0.000001" placeholder="可空，沿用原净值">')+
-      '<div id="newProdFields" style="grid-column:1/-1;display:none" class="set-grid">'+
-        field('新产品名称 *','<input name="tNewName" placeholder="赎回后买入的新产品">')+
-        field('新产品净值代码','<input name="tNewCode" placeholder="净值型建议填，便于自动抓净值">')+
-        field('新产品分类',selHTML('tNewCat',CATS,'银行理财'))+
-        field('新产品归属人',ownerSelectHTML('tNewOwner'))+
-        field('新产品币种',selHTML('tNewCur',CURRENCIES,'人民币'))+
-        field('新产品机构','<input name="tNewOrg" placeholder="可空">')+
-        field('新产品来源',selHTML('tNewSrc',['中银理财','浙银等其他银行理财','汇丰基金'],'中银理财'))+
-        field('新产品登记编码','<input name="tNewRegCode" placeholder="C 或 Z 开头共14位，可空">')+
-      '</div>'+
-    '</div>';
+    '<div style="grid-column:1/-1"><div class="hint" id="txnShareHint"></div></div>';
 }
-function assetPV(form){
+/* ===== 派生值重算引擎（唯一口径）=====
+   事实层：原始登记 base*、每笔流水（含本笔份额）、同步净值 nav、汇率。
+   派生层：当前市值余额、备注 share / mvAdjust —— 落库值，但每次写入时由本函数从
+   事实重新推导后覆盖，绝不在旧派生值上做 ± 滚动，避免误差累积与幽灵值残留。
+   历史数据无 base* 留档：以当前落库份额/金额为冻结基准，历史流水不再重放（其效力
+   已在基准里），只重放带「本笔份额」事实的新流水，保证不迁移、不重复计数。 */
+function txnDate(t){ return dateKey(valOf(t[F.tDate])); }
+function applyTxnDelta(mine, keep){
+  var ds=0, da=0;
+  mine.forEach(function(t){
+    if(!keep(txnDate(t))) return;
+    var ty=valOf(t[F.tType]), dir=TXN_DIR[ty]||0, v=num(valOf(t[F.tAmount]));
+    if(TXN_SHARE_TYPES[ty]){
+      var raw=valOf(t[F.tShare]);
+      if(raw!==''&&raw!==undefined&&raw!==null) ds+=dir*num(raw);
+    } else da+=dir*v;
+  });
+  return {share:ds, adjust:da};
+}
+function recompute(rec, txns){
+  var meta=navMeta(rec), id=rid(rec), name=valOf(rec[F.aName]);
+  var navCat=isNavCat(valOf(rec[F.aCat]));
+  var mine=(txns||STORE.txn).filter(function(t){
+    var raw=txtOf(t,F.tNote), o=null;
+    try{ o=JSON.parse(raw); }catch(e){}
+    if(o&&o.orphan) return false;
+    var tp=valOf(t[F.tPeriod]);
+    return tp ? tp===id : valOf(t[F.tAsset])===name;   /* 期次ID精确；老流水无ID按名字（兼容） */
+  });
+  var shareC=corrOf(meta,'shareCorrection'), valueC=corrOf(meta,'valueCorrection');
+  var anchors=[]; if(shareC&&shareC.asOf) anchors.push(shareC.asOf);
+  if(valueC&&valueC.asOf) anchors.push(valueC.asOf);
+  var anchor=anchors.length?anchors.sort().pop():'';
+
+  if(!navCat){
+    var base=meta.baseAmount===''?num(rec[F.aMarket]):num(meta.baseAmount);
+    var amt=base;
+    if(valueC){
+      amt=valueC.value;
+      if(valueC.asOf){ var d=applyTxnDelta(mine,function(x){return !!x&&x>valueC.asOf;}); amt+=d.adjust; }
+    } else mine.forEach(function(t){ amt += (TXN_DIR[valOf(t[F.tType])]||0)*num(valOf(t[F.tAmount])); });
+    return {amt:Math.max(0,amt), share:'', adjust:0};
+  }
+
+  var nv=effectiveNavMeta(rec).nav;
+  var isLegacy=(meta.baseShare==='');
+  var baseShr=isLegacy?num(meta.share):num(meta.baseShare);
+  var share=baseShr, adjust=isLegacy?num(meta.mvAdjust):0;
+  if(!anchor){
+    if(!isLegacy){ var d=applyTxnDelta(mine,function(){return true;}); share+=d.share; adjust+=d.adjust; }
+  } else {
+    var beforeShare=baseShr, beforeAdj=isLegacy?num(meta.mvAdjust):0;
+    if(!isLegacy){ var b=applyTxnDelta(mine,function(x){return !!x&&x<=anchor;}); beforeShare+=b.share; beforeAdj=b.adjust; }
+    share=shareC?shareC.value:beforeShare;
+    if(valueC){
+      var navC=corrOf(meta,'navCorrection');
+      var navAt=navC&&navC.asOf&&navC.asOf<=anchor?navC.value:nv;
+      adjust=valueC.value-share*navAt;
+    } else adjust=beforeAdj;
+    var a=applyTxnDelta(mine,function(x){return !!x&&x>anchor;});
+    share+=a.share; adjust+=a.adjust;
+  }
+  share=Math.max(0,share);
+  var amt2=share>0 ? Math.max(0, share*nv + adjust) : 0;   /* 份额归零 → 金额归零，杜绝残留 */
+  return {amt:amt2, share:String(share), adjust:adjust};
+}
+/* 登记页保存的全是「买入日信息」（第 0 号流水）。
+   买入日原始值留档在备注 JSON 的 base* 键里，系统联动/同步永不改写；
+   派生值（最新金额/份额/调整）由 recompute() 从事实重算后落库。 */
+function assetPV(form, oldRec){
   var g=function(n){var e=form.elements.namedItem(n);return e?e.value:'';};
   var pv={};
   var cat=g('aCat'), navCat=isNavCat(cat);
@@ -1633,26 +1768,59 @@ function assetPV(form){
   var regCode=navCat&&g('aRegCode')?g('aRegCode').trim():'';
   var src=navCat?(g('aSrc')||'中银理财'):'中银理财';
   var manualMv=g('aMarket').trim();
-  var mv = manualMv==='' ? (num(share)*num(nav)) : num(manualMv);
-  var meta={ memo:g('aNote').trim(), share:share, nav:nav, navDate:navDate, track:track };
-  /* 只有浙银等其他银行理财写登记编码；其余来源由联动逻辑已清空 regCode */
-  if(src==='浙银等其他银行理财' && regCode) meta.regCode=regCode;
-  /* 始终存显式来源，后端据此精确路由（旧数据无 src 仍按 regCode 兼容） */
-  meta.src=src;
-  var noteTxt = (share||nav||navDate||track||meta.regCode||src!=='中银理财') ? JSON.stringify(meta) : meta.memo;
+  var principal=num(g('aPrincipal')), buyDate=g('aBuyDate');
+  /* 买入日金额：净值型可留空，用「买入份额 × 当时净值」占位；余额型必填 */
+  var baseAmt = manualMv==='' ? (num(share)*num(nav)) : num(manualMv);
+  var baseShr = share==='' ? 0 : num(share);
+
+  /* 备注 JSON 保留旧键（期次链、留档、份额未核对标记），只覆盖本次表单涉及的键 */
+  var meta={};
+  try{ var o=JSON.parse(txtOf(oldRec,F.aNote)); if(o&&typeof o==='object') meta=o; }catch(e){}
+  meta.memo=g('aNote').trim();
+  if(navCat){
+    meta.share=share; meta.nav=nav; meta.navDate=navDate; meta.track=track; meta.src=src;
+    /* 只有浙银等其他银行理财写登记编码 */
+    if(src==='浙银等其他银行理财' && regCode) meta.regCode=regCode; else delete meta.regCode;
+  } else {
+    ['share','nav','navDate','track','regCode','src'].forEach(function(k){ delete meta[k]; });
+    meta.sharePending=false;
+  }
+  /* ===== 买入日事实留档 ===== */
+  meta.baseAmount=baseAmt; meta.baseShare=navCat?share:'';
+  meta.basePrincipal=principal; meta.baseBuyDate=buyDate; meta.baseNav=navCat?nav:'';
+
+  /* ===== 派生值：写入事实后由重算引擎统一推导，落库的是重算结果 ===== */
+  var latestAmt=baseAmt, latestShare=share;
+  if(oldRec){
+    /* 改登记只改买入日事实；把新事实代入重算引擎，得到派生值 */
+    var oldMeta=navMeta(oldRec);
+    if(navCat){
+      meta.share=share;
+      meta.baseShare=share; meta.baseAmount=baseAmt; meta.baseNav=nav;
+    }
+    var probe={ record_id:rid(oldRec), _id:rid(oldRec),
+      '分类':g('aCat'), '当前市值余额':oldRec[F.aMarket],
+      '备注':{text:JSON.stringify(meta)} };
+    var d=recompute(probe, STORE.txn);
+    latestAmt=d.amt; latestShare=d.share;
+    meta.share=d.share;
+  }
+  /* 份额这次补齐了，解除「份额未核对」降级 */
+  if(navCat && share!=='') meta.sharePending=false;
+
   pv[F.aName]={text:g('aName').trim()};
   pv[F.aCode]={text:track};
   pv[F.aCat]={select:g('aCat')};
   pv[F.aOwner]={select:resolveOwnerId(g('aOwner'))};
   pv[F.aOrg]={text:g('aOrg').trim()};
-  pv[F.aPrincipal]={number:num(g('aPrincipal'))};
-  pv[F.aMarket]={number:mv};
+  pv[F.aPrincipal]={number:principal};
+  pv[F.aMarket]={number:latestAmt};
   pv[F.aCurrency]={select:g('aCurrency')||'人民币'};
-  if(g('aBuyDate')) pv[F.aBuyDate]={date:g('aBuyDate')};
+  if(buyDate) pv[F.aBuyDate]={date:buyDate};
   if(g('aUpdate')) pv[F.aUpdate]={date:g('aUpdate')};
   if(g('aDue')) pv[F.aDue]={date:g('aDue')};
   pv[F.aStatus]={select:g('aStatus')};
-  pv[F.aNote]={text:noteTxt};
+  pv[F.aNote]={text:JSON.stringify(meta)};
   return pv;
 }
 function hideForm(id){ document.getElementById(id).style.display='none'; }
@@ -1664,8 +1832,29 @@ function navMeta(rec){
   try{ var o=JSON.parse(raw); if(o&&typeof o==='object') return {
     memo:o.memo||'', share:o.share||'', nav:o.nav||'', navDate:o.navDate||'',
     track:o.track||'', regCode:o.regCode||'', src:o.src||'自动',
-    periodLabel:o.periodLabel||'', periodSeq:o.periodSeq||0, chain:o.chain||'' }; }catch(e){}
-  return {memo:raw, share:'', nav:'', navDate:'', track:'', regCode:'', src:'自动', periodLabel:'', periodSeq:0, chain:''};
+    periodLabel:o.periodLabel||'', periodSeq:o.periodSeq||0, chain:o.chain||'',
+    /* 买入日事实留档：只有用户改登记信息时才变，系统联动/同步一律不碰 */
+    baseAmount:o.baseAmount||'', baseShare:o.baseShare||'', basePrincipal:o.basePrincipal||'',
+    baseBuyDate:o.baseBuyDate||'', baseNav:o.baseNav||'',
+    autoNav:o.autoNav||'', autoNavDate:o.autoNavDate||'',
+    navCorrection:o.navCorrection||null, shareCorrection:o.shareCorrection||null,
+    valueCorrection:o.valueCorrection||null,
+    mvAdjust:num(o.mvAdjust)||0, lastTxnDate:o.lastTxnDate||'',
+    sharePending:!!o.sharePending }; }catch(e){}
+  return {memo:raw, share:'', nav:'', navDate:'', track:'', regCode:'', src:'自动', periodLabel:'', periodSeq:0, chain:'',
+          baseAmount:'', baseShare:'', basePrincipal:'', baseBuyDate:'', baseNav:'',
+          autoNav:'', autoNavDate:'', navCorrection:null, shareCorrection:null, valueCorrection:null,
+          mvAdjust:0, lastTxnDate:'', sharePending:false};
+}
+/* 买入日原始登记值：历史记录没有留档时回退到当前登记值，保证「不迁移」也能正常编辑 */
+function baseAmountOf(rec){ var m=navMeta(rec); return m.baseAmount===''?num(rec[F.aMarket]):num(m.baseAmount); }
+function baseShareOf(rec){ var m=navMeta(rec); return m.baseShare===''?num(m.share):num(m.baseShare); }
+/* 把备注 JSON 写回：保留全部既有键（含期次链、留档），只覆盖传入的键 */
+function withMeta(rec, patch){
+  var raw=txtOf(rec,F.aNote), o={};
+  try{ var p=JSON.parse(raw); if(p&&typeof p==='object') o=p; }catch(e){ if(raw) o={memo:raw}; }
+  Object.keys(patch).forEach(function(k){ o[k]=patch[k]; });
+  return JSON.stringify(o);
 }
 /* 推断产品来源，兼容旧数据：旧记录没有 src 时，C/Z 开头登记编码视为浙银等其他银行理财，否则中银理财 */
 function navSrc(rec){
@@ -1690,156 +1879,169 @@ function openTxn(id){
   if(!rec) return;
   TXN_TARGET_ID=id;
   document.getElementById('txnAssetName').textContent=selOf(rec,F.aName);
-  buildTxnForm();
+  buildTxnForm(rec);
   var f=document.getElementById('txnForm');
   f.elements.namedItem('tDate').value=todayStr();
-  /* 到期动作默认带入当前市值作为到账金额，减少手填 */
-  f.elements.namedItem('tAmount').value=num(rec[F.aMarket])||'';
-  updateTxnAction();
-  setTimeout(function(){ var el=f.elements.namedItem('tActionSel'); if(el) el.focus(); },0);
+  updateDirHint();
+  setTimeout(function(){ var el=f.elements.namedItem('tAmount'); if(el) el.focus(); },0);
   document.getElementById('txnMask').classList.add('show');
 }
 function closeTxn(){ document.getElementById('txnMask').classList.remove('show'); TXN_TARGET_ID=null; }
-/* 动作切换：普通记账 vs 到期三动作，联动显示字段与提示 */
-function updateTxnAction(){
-  var form=document.getElementById('txnForm');
-  var actObj=form.elements.namedItem('tActionSel');
-  if(!actObj) return;
-  var act=actObj.value, isMature=(act!=='普通记账');
-  var mf=document.getElementById('matureFields');
-  var tf=document.getElementById('tTypeField');
-  if(mf) mf.style.display=isMature?'grid':'none';
-  if(tf) tf.style.display=isMature?'none':'';
-  var nf=document.getElementById('newProdFields');
-  if(nf) nf.style.display=(act==='赎回买新')?'grid':'none';
-  var amtLbl=form.querySelector('[name="tAmount"]');
-  if(amtLbl){ var lab=amtLbl.parentNode.querySelector('label'); if(lab) lab.textContent=isMature?'到账/赎回金额 *':'金额 *'; }
-  var tips={
-    '续期':'本金与收益继续投同一产品：旧一期归档为「已结清」，按交易日新开一期（同名同码），两期收益各自独立。',
-    '赎回买新':'先赎回本产品（归档），再按交易日新登记一个新产品：请在下方填写新产品信息。',
-    '赎回买回':'赎回后按交易日买回同一产品：旧一期归档，新开一期（可更新份额/净值）。'
-  };
-  var tip=document.getElementById('matureTip');
-  if(tip && isMature) tip.textContent=tips[act]||'';
-  updateDirHint();
-}
+/* 类型切换：净值型买入/卖出才要填「本笔份额」，其余只填金额 */
 function updateDirHint(){
   var form=document.getElementById('txnForm');
-  var actObj=form.elements.namedItem('tActionSel');
-  var act=actObj?actObj.value:'普通记账';
-  if(act!=='普通记账'){
-    document.getElementById('txnDirHint').textContent='到期动作会按交易日自动归档旧一期、生成新一期并留痕；金额按旧一期市值结算，新一期以「新投入本金」起算。';
-    return;
-  }
-  var t=form.elements.namedItem('tType').value;
-  var inCash = TXN_CASH_IN[t], outCash = TXN_CASH_OUT[t];
-  var hint = inCash ? '这笔钱视为已落袋，会自动计入收益。'
-           : (outCash ? '这笔钱视为追加投入，会自动计入成本。'
-           : '仅记流水，不影响收益。');
-  document.getElementById('txnDirHint').textContent=hint+' 交易日可改（登记晚于实际交易时，请改成真实交易日）。';
+  var tEl=form.elements.namedItem('tType'); if(!tEl) return;
+  var t=tEl.value, dir=TXN_DIR[t]||0;
+  var needShare=TXN_NAV_CAT && !!TXN_SHARE_TYPES[t];
+  var sf=document.getElementById('tShareField');
+  if(sf) sf.style.display=needShare?'':'none';
+  var hint = dir>0 ? '保存后该产品的「最新金额」自动增加这笔金额。'
+           : (dir<0 ? '保存后该产品的「最新金额」自动减少这笔金额。' : '仅记流水。');
+  document.getElementById('txnDirHint').textContent=
+    hint+' 交易日请填实际发生日（晚几周登记也没关系，收益按交易日归年）。'+
+    '利息/分红/费用已直接体现在最新金额里，不再重复计入收益。';
+  var sh=document.getElementById('txnShareHint');
+  if(sh) sh.textContent=needShare
+    ? '净值型产品的买入/卖出必须填「本笔份额」，请从银行 App 交易明细直接抄。系统绝不会用金额÷净值反推份额。'
+    : '';
 }
 function saveTxn(){
   var form=document.getElementById('txnForm');
   var g=function(n){var e=form.elements.namedItem(n);return e?e.value:'';};
   var amt=num(g('tAmount'));
-  if(amt<=0){ alert('请填写到账/赎回金额'); return; }
+  if(amt<=0){ alert('请填写金额'); return; }
   var targetId=TXN_TARGET_ID;
   var rec=STORE.assets.filter(function(r){return rid(r)===targetId;})[0];
   if(!rec) return;
-  var act=g('tActionSel')||'普通记账';
+  var type=g('tType');
   var date=g('tDate')||todayStr();   /* 交易日：一切计算以此为准 */
   var note=g('tNote').trim();
-  if(act==='普通记账') return savePlainTxn(rec, g('tType'), amt, date, note);
-  return saveMatureTxn(rec, act, amt, date, note, g);
+  var needShare=isNavCat(selOf(rec,F.aCat)) && !!TXN_SHARE_TYPES[type];
+  var shareRaw=(g('tShare')||'').trim(), share=0;
+  if(needShare){
+    if(shareRaw===''){ alert('净值型产品的买入/卖出请填「本笔份额」（从银行 App 交易明细抄）。\n系统不会用金额÷净值反推份额。'); return; }
+    share=num(shareRaw);
+    if(share<=0){ alert('本笔份额必须大于 0'); return; }
+  }
+  savePlainTxn(rec, type, amt, share, date, note);
 }
-/* 普通流水：只记一条流水，按期次ID归属，不改份额/市值/本金 */
-function savePlainTxn(rec, type, amt, date, note){
+/* 记一笔：先落一条流水（含本笔份额这一事实），再由重算引擎从事实推导派生值落库。
+   派生值（最新金额/份额/调整）一律重算，不在旧值上滚动；
+   份额归零时金额归零，避免 mvAdjust 残留造成重复计数。 */
+function savePlainTxn(rec, type, amt, share, date, note){
   var name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币', id=rid(rec);
+  var dir=TXN_DIR[type]||0, navCat=isNavCat(selOf(rec,F.aCat));
+  var meta=navMeta(rec), oldAmt=num(rec[F.aMarket]), oldShare=num(meta.share);
+  /* 流水先带上本笔份额事实（仅买卖类），供后续重算与审计 */
   var pvT={};
   pvT[F.tDate]={date:date};
   pvT[F.tType]={select:type};
   pvT[F.tAsset]={text:name};
   pvT[F.tAmount]={number:amt};
+  if(navCat && TXN_SHARE_TYPES[type]) pvT[F.tShare]={number:share};
   pvT[F.tNote]={text:note};
   pvT[F.tPeriod]={text:id};
+  /* 用「现有流水 + 本笔」喂给重算引擎，得到应落库的派生值 */
+  var probe={ record_id:id, _id:id };
+  Object.keys(rec).forEach(function(k){ probe[k]=rec[k]; });
+  probe[F.aNote]={text:JSON.stringify(Object.assign({}, meta, {lastTxnDate:date}))};
+  var d=recompute(probe, STORE.txn.concat([pvT]));
+  var patch={ share:d.share, mvAdjust:d.adjust, lastTxnDate:date };
+  if(navCat && TXN_SHARE_TYPES[type]) patch.sharePending=false;
+  var newAmt=d.amt, newShare=d.share;
+  var pvA={};
+  pvA[F.aMarket]={number:newAmt};
+  pvA[F.aUpdate]={date:date};
+  pvA[F.aNote]={text:withMeta(rec,patch)};
   addRecordTo(DB_TXN,pvT,'流水/'+name,type+' '+fmtMoney(amt,cur)+'（交易日 '+date+'）')
   .then(function(){
+    return updateRecordIn(DB_ASSETS,id,pvA,'资产/'+name,
+      '记一笔 '+type+' '+fmtMoney(amt,cur)+' · 最新金额 '+fmtMoney(oldAmt,cur)+' → '+fmtMoney(newAmt,cur)+
+      (navCat&&TXN_SHARE_TYPES[type]?' · 份额 '+oldShare+' → '+newShare:''));
+  })
+  .then(function(){
     EXPANDED=id; afterWrite();
-    var tagged = TXN_CASH_IN[type] ? '（已计入收益）' : (TXN_CASH_OUT[type] ? '（已计入成本）' : '');
-    toast('已记一笔：'+type+' '+fmtMoney(amt,cur)+tagged,true);
+    var tagged = TXN_CASH_IN[type] ? '（资金搬移，收益不变）' : (TXN_CASH_OUT[type] ? '（资金搬移，收益不变）' : '（已体现在最新金额）');
+    toast('已记一笔：'+type+' '+fmtMoney(amt,cur)+tagged+'，产品最新金额已更新',true);
   }).catch(function(){ setSync(false,'保存失败'); toast('保存失败，请重试',false); });
 }
-/* 到期动作：旧期归档(已结清) + 新期生成 + 流水 + 留痕，全部以交易日驱动 */
-function saveMatureTxn(rec, act, amt, date, note, g){
-  var oldId=rid(rec), name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币';
-  var meta=navMeta(rec);
-  var newPrincipal=num(g('tNewPrincipal'))||amt;
-  var newDue=g('tNewDue')||'';
-  var newShare=g('tNewShare')||meta.share;
-  var newNav=g('tNewNav')||meta.nav;
-  var seq=(num(meta.periodSeq)||1)+1;
-  var chain=meta.chain||oldId;   /* 同一产品多期共用 chain，便于串联查看 */
-  var label='第'+seq+'期';
-
-  if(act==='赎回买新' && !(g('tNewName')||'').trim()){ alert('请填写新产品名称'); return; }
-
-  var jobs=[];
-  /* 1) 旧期归档：状态=已结清，市值定格为到账金额，备注打上期次标签 */
-  var oldMeta={memo:meta.memo, share:meta.share, nav:meta.nav, navDate:meta.navDate,
-               track:meta.track, regCode:meta.regCode, src:meta.src,
-               periodLabel:meta.periodLabel||'第1期', periodSeq:meta.periodSeq||1,
-               chain:chain, closedOn:date, closedBy:act};
-  var pvOld={};
-  pvOld[F.aStatus]={select:'已结清'};
-  pvOld[F.aMarket]={number:amt};
-  pvOld[F.aUpdate]={date:date};
-  pvOld[F.aNote]={text:JSON.stringify(oldMeta)};
-  jobs.push(function(){ return updateRecordIn(DB_ASSETS,oldId,pvOld,'资产/'+name,act+'归档旧期 · 到账'+fmtMoney(amt,cur)+' · 交易日'+date); });
-
-  /* 2) 新期资产 */
-  var isNew=(act==='赎回买新');
-  var newSrc=isNew?(g('tNewSrc')||'中银理财'):(meta.src||'中银理财');
-  var newCode=isNew?(g('tNewCode')||''):(meta.track||txtOf(rec,F.aCode));
-  var meta2={memo:note||'', share:newShare, nav:newNav, navDate:'',
-             track:newCode,
-             regCode:isNew?(g('tNewRegCode')||''):(meta.regCode||''),
-             src:newSrc,
-             periodLabel:label, periodSeq:seq, chain:chain, openedOn:date, openedBy:act};
-  var pvNew={};
-  pvNew[F.aName]={text:isNew?(g('tNewName').trim()):name};
-  pvNew[F.aCat]={select:isNew?(g('tNewCat')||selOf(rec,F.aCat)):selOf(rec,F.aCat)};
-  pvNew[F.aOwner]={select:resolveOwnerId(isNew?(g('tNewOwner')||selOf(rec,F.aOwner)):selOf(rec,F.aOwner))};
-  pvNew[F.aOrg]={text:isNew?(g('tNewOrg')||''):txtOf(rec,F.aOrg)};
-  pvNew[F.aCurrency]={select:isNew?(g('tNewCur')||cur):cur};
-  pvNew[F.aCode]={text:newCode};
-  pvNew[F.aPrincipal]={number:newPrincipal};
-  var mvNew=(num(newShare)>0&&num(newNav)>0)?(num(newShare)*num(newNav)):newPrincipal;
-  pvNew[F.aMarket]={number:mvNew};
-  pvNew[F.aBuyDate]={date:date};
-  pvNew[F.aUpdate]={date:date};
-  if(newDue) pvNew[F.aDue]={date:newDue};
-  pvNew[F.aStatus]={select:'持有中'};
-  pvNew[F.aNote]={text:JSON.stringify(meta2)};
-  jobs.push(function(){ return addRecordTo(DB_ASSETS,pvNew,'资产/'+(isNew?g('tNewName').trim():name),act+'新开'+label+' · 本金'+fmtMoney(newPrincipal,cur)+' · 交易日'+date); });
-
-  /* 3) 一条流水记录动作（金额=到账，(tPrevId/tNewId 留痕）*/
-  var pvT={};
-  pvT[F.tDate]={date:date};
-  pvT[F.tType]={select:act};
-  pvT[F.tAsset]={text:name};
-  pvT[F.tAmount]={number:amt};
-  pvT[F.tNote]={text:note||act};
-  pvT[F.tAction]={select:act};
-  pvT[F.tPrevId]={text:oldId};
-  pvT[F.tPeriod]={text:oldId};
-  jobs.push(function(){ return addRecordTo(DB_TXN,pvT,'流水/'+name,act+' '+fmtMoney(amt,cur)+'（交易日'+date+'）'); });
-
-  var p=Promise.resolve();
-  jobs.forEach(function(fn){ p=p.then(fn); });
-  p.then(function(){ afterWrite(); toast(act+'完成：已归档旧期并新开'+label+'（交易日 '+date+'）',true); })
-   .catch(function(){ setSync(false,'保存失败'); toast('保存失败，请重试',false); });
+/* ===== 人工校正：官方渠道数据优先于自动同步，不改写买入日事实 ===== */
+var CORR_TARGET_ID=null;
+function openCorrection(id){
+  var rec=STORE.assets.filter(function(r){return rid(r)===id;})[0];
+  if(!rec) return;
+  CORR_TARGET_ID=id;
+  var navCat=isNavCat(selOf(rec,F.aCat));
+  document.getElementById('corrAssetName').textContent=selOf(rec,F.aName);
+  var f=document.getElementById('corrForm');
+  f.elements.namedItem('cDate').value=todayStr();
+  f.elements.namedItem('cSource').value='银行APP';
+  f.elements.namedItem('cNav').value='';
+  f.elements.namedItem('cShare').value='';
+  f.elements.namedItem('cMarket').value='';
+  f.elements.namedItem('cNote').value='';
+  [].forEach.call(f.querySelectorAll('.navcorr'),function(el){ el.style.display=navCat?'':'none'; });
+  document.getElementById('corrHint').textContent=navCat
+    ? '份额不从金额÷净值反推；留空的项保持原值。校正份额或当前金额会生成新锚点。'
+    : '余额固定型没有净值/份额，只校正当前金额即可；留空表示不校正。';
+  setTimeout(function(){ f.elements.namedItem('cDate').focus(); },0);
+  document.getElementById('corrMask').classList.add('show');
 }
-
+function closeCorr(){ document.getElementById('corrMask').classList.remove('show'); CORR_TARGET_ID=null; }
+function saveCorrection(){
+  var f=document.getElementById('corrForm');
+  var g=function(n){var e=f.elements.namedItem(n);return e?e.value:'';};
+  var asOf=dateKey(g('cDate'));
+  if(!asOf){ alert('请填写官方数据日期'); return; }
+  var navRaw=g('cNav').trim(), shareRaw=g('cShare').trim(), marketRaw=g('cMarket').trim();
+  if(navRaw===''&&shareRaw===''&&marketRaw===''){ alert('至少填写一项官方数据（净值 / 当前份额 / 当前金额）'); return; }
+  var rec=STORE.assets.filter(function(r){return rid(r)===CORR_TARGET_ID;})[0];
+  if(!rec) return;
+  var navCat=isNavCat(selOf(rec,F.aCat)), cur=selOf(rec,F.aCurrency)||'人民币';
+  var meta=metaOf(rec), at=nowStr(), source=g('cSource').trim()||'银行APP', note=g('cNote').trim();
+  if(navCat && navRaw!=='') meta.navCorrection={value:num(navRaw), navDate:asOf, asOf:asOf, at:at, source:source, note:note};
+  if(navCat && shareRaw!=='') meta.shareCorrection={value:num(shareRaw), asOf:asOf, at:at, source:source, note:note};
+  if(marketRaw!=='') meta.valueCorrection={value:num(marketRaw), asOf:asOf, at:at, source:source, note:note};
+  var en=effectiveNavFromMeta(meta);
+  meta.nav=String(en.nav); meta.navDate=en.date;
+  if(navCat) meta.sharePending=false;
+  var probe={}; Object.keys(rec).forEach(function(k){ probe[k]=rec[k]; });
+  probe[F.aNote]={text:JSON.stringify(meta)};
+  var d=recompute(probe, STORE.txn);
+  meta.share=d.share; meta.mvAdjust=d.adjust;
+  var pv={};
+  pv[F.aMarket]={number:d.amt};
+  pv[F.aUpdate]={date:asOf};
+  pv[F.aNote]={text:JSON.stringify(meta)};
+  var parts=[];
+  if(navRaw!=='') parts.push('净值 '+navRaw+'（'+asOf+'）');
+  if(shareRaw!=='') parts.push('份额 '+shareRaw);
+  if(marketRaw!=='') parts.push('当前金额 '+fmtMoney(num(marketRaw),cur));
+  var detail='人工校正 '+parts.join(' · ')+' · 来源 '+source+
+    ' · 最新金额 '+fmtMoney(num(rec[F.aMarket]),cur)+' → '+fmtMoney(d.amt,cur)+
+    (note?' · 备注 '+note:'');
+  updateRecordIn(DB_ASSETS,rid(rec),pv,'资产/'+selOf(rec,F.aName),detail)
+    .then(function(){ EXPANDED=rid(rec); afterWrite(); toast('已按人工校正重算最新值',true); })
+    .catch(function(){ setSync(false,'校正保存失败'); });
+}
+function clearCorrection(){
+  var id=CORR_TARGET_ID, rec=STORE.assets.filter(function(r){return rid(r)===id;})[0];
+  if(!rec) return;
+  askConfirm('清除人工校正','确认清除「'+selOf(rec,F.aName)+'」的全部人工校正（净值/份额/当前金额）并恢复自动数据优先？系统会按事实重算并留痕。',function(){
+    var meta=metaOf(rec);
+    ['navCorrection','shareCorrection','valueCorrection'].forEach(function(k){ delete meta[k]; });
+    var en=effectiveNavFromMeta(meta);
+    meta.nav=String(en.nav); meta.navDate=en.date;
+    var probe={}; Object.keys(rec).forEach(function(k){ probe[k]=rec[k]; });
+    probe[F.aNote]={text:JSON.stringify(meta)};
+    var d=recompute(probe, STORE.txn);
+    meta.share=d.share; meta.mvAdjust=d.adjust;
+    var pv={}; pv[F.aMarket]={number:d.amt}; pv[F.aNote]={text:JSON.stringify(meta)};
+    updateRecordIn(DB_ASSETS,id,pv,'资产/'+selOf(rec,F.aName),'清除人工校正，恢复自动数据优先并重算最新值')
+      .then(function(){ EXPANDED=id; afterWrite(); toast('已清除人工校正',true); })
+      .catch(function(){ setSync(false,'清除校正失败'); });
+  });
+}
 /* 事件绑定 */
 function bindEvents(){
   var rnb=document.getElementById('refreshNavBtn');
@@ -1847,11 +2049,8 @@ function bindEvents(){
     var old=rnb.textContent; rnb.textContent='同步中…'; rnb.disabled=true;
     /* force=true：手动点同步时强制重新抓取，不吃 10 秒缓存，避免「点了没反应」 */
     db.syncAll({force:true}).then(function(r){
-      /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照。
-         同步完成后先删后增重写本月走势记录，再重读一次，保证图表用的是最新数据。 */
-      return loadAll().then(function(){ return recordTrend(); })
-        .then(function(){ return loadAll(); })
-        .then(function(){
+      /* 关键：必须先 reload 数据再提示，否则「改」和汇总仍是同步前的旧快照 */
+      return loadAll().then(function(){
         refreshAll();
         rnb.textContent=old; rnb.disabled=false;
         LAST_SYNC=r;
@@ -1890,6 +2089,7 @@ function bindEvents(){
   };
   document.getElementById('settingsBtn').onclick=openRate;
   document.getElementById('rateAuto').onclick=autoRate;
+  document.getElementById('rateClear').onclick=clearRateCorrection;
   document.getElementById('rateCancel').onclick=closeRate;
   document.getElementById('rateSave').onclick=saveRates;
   document.getElementById('rateMask').addEventListener('click',function(e){ if(e.target===this) closeRate(); });
@@ -1909,10 +2109,11 @@ function bindEvents(){
   document.getElementById('txnCancel').onclick=closeTxn;
   document.getElementById('txnSave').onclick=saveTxn;
   document.getElementById('txnMask').addEventListener('click',function(e){ if(e.target===this) closeTxn(); });
-  document.getElementById('txnForm').addEventListener('change',function(e){
-    if(e.target && e.target.name==='tActionSel') updateTxnAction();
-    else updateDirHint();
-  });
+  document.getElementById('txnForm').addEventListener('change',function(){ updateDirHint(); });
+  document.getElementById('corrCancel').onclick=closeCorr;
+  document.getElementById('corrClear').onclick=clearCorrection;
+  document.getElementById('corrSave').onclick=saveCorrection;
+  document.getElementById('corrMask').addEventListener('click',function(e){ if(e.target===this) closeCorr(); });
   /* 归属人：添加/删除 */
   var ob=document.getElementById('ownerAddBtn'); if(ob) ob.onclick=addOwner;
   var oi=document.getElementById('ownerNew'); if(oi) oi.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); addOwner(); } });
@@ -1957,19 +2158,20 @@ function bindEvents(){
     e.preventDefault();
     var name=this.elements.namedItem('aName').value.trim();
     if(!name){ alert('请填写名称'); return; }
+    /* 事实登记必填：投入本金缺失会让整笔市值被当成盈利，必须拦截 */
+    var pe=this.elements.namedItem('aPrincipal');
+    if(!pe || pe.value.trim()==='' || num(pe.value)<=0){ alert('请填写「投入本金」（大于 0），这是收益计算的事实基准'); return; }
     var editId=this.elements.namedItem('editId').value;
-    var pv=assetPV(this), mv=num(pv[F.aMarket]);
-    var cur=selOf(pv,F.aCurrency)||'人民币';
+    var oldRec=editId?STORE.assets.filter(function(r){return rid(r)===editId;})[0]:null;
+    var pv=assetPV(this, oldRec), mv=num(pv[F.aMarket]);
+    var cur=(pv[F.aCurrency]&&pv[F.aCurrency].select)||'人民币';
     var chain=Promise.resolve();
     if(editId){
-      var oldRec=STORE.assets.filter(function(r){return rid(r)===editId;})[0];
       var oldMv=oldRec?num(oldRec[F.aMarket]):0;
-      var detail='修改 '+name+' · '+fmtMoney(oldMv,cur)+' → '+fmtMoney(mv,cur);
+      var detail='更正买入日登记信息 '+name+' · 最新金额 '+fmtMoney(oldMv,cur)+' → '+fmtMoney(mv,cur);
       chain=chain.then(function(){ return updateRecordIn(DB_ASSETS,editId,pv,'资产/'+name,detail); });
-      if(oldMv!==mv) chain=chain.then(function(){ return snapshot(name,mv,cur); });
     } else {
-      chain=chain.then(function(){ return addRecordTo(DB_ASSETS,pv,'资产/'+name,'新增 '+name+' '+fmtMoney(mv,cur)); });
-      chain=chain.then(function(){ return snapshot(name,mv,cur); });
+      chain=chain.then(function(){ return addRecordTo(DB_ASSETS,pv,'资产/'+name,'新增 '+name+' · 买入日金额 '+fmtMoney(mv,cur)); });
     }
     chain.then(function(){ clearDraft('asset'); afterWrite(); }).catch(function(){ setSync(false,'保存失败，请重试'); });
   });
@@ -1977,6 +2179,7 @@ function bindEvents(){
   document.querySelector('#assetTable tbody').addEventListener('click',function(e){
     var t=e.target;
     if(t.dataset && t.dataset.txn){ e.stopPropagation(); openTxn(t.dataset.txn); return; }
+    if(t.dataset && t.dataset.corr){ e.stopPropagation(); openCorrection(t.dataset.corr); return; }
     if(t.dataset && t.dataset.edit){
       e.stopPropagation();
       var id=t.dataset.edit;
@@ -1994,11 +2197,12 @@ function bindEvents(){
       syncAssetFormBySrc();  /* 编辑时按来源显示/隐藏登记编码框，避免困惑 */
       f.elements.namedItem('aTrack').value=navTrack(rec);
       if(f.elements.namedItem('aRegCode')) f.elements.namedItem('aRegCode').value=meta.regCode||'';
-      f.elements.namedItem('aShare').value=meta.share;
+      /* 登记页回填的是买入日原值，不是被联动/同步改过的最新值 */
+      f.elements.namedItem('aShare').value=(meta.baseShare!=='')?meta.baseShare:meta.share;
       f.elements.namedItem('aNav').value=meta.nav;
       f.elements.namedItem('aNavDate').value=meta.navDate;
       f.elements.namedItem('aPrincipal').value=num(rec[F.aPrincipal]);
-      f.elements.namedItem('aMarket').value=num(rec[F.aMarket]);
+      f.elements.namedItem('aMarket').value=(meta.baseAmount!=='')?num(meta.baseAmount):num(rec[F.aMarket]);
       f.elements.namedItem('aBuyDate').value=d10(rec[F.aBuyDate]);
       f.elements.namedItem('aUpdate').value=d10(rec[F.aUpdate]);
       f.elements.namedItem('aDue').value=d10(rec[F.aDue]);
@@ -2015,7 +2219,18 @@ function bindEvents(){
       var rec2=STORE.assets.filter(function(r){return rid(r)===did;})[0];
       var nm=rec2?selOf(rec2,F.aName):'';
       askConfirm('删除资产','确认删除「'+nm+'」？此操作会留痕。',function(){
-        deleteRecordIn(DB_ASSETS,did,'资产/'+nm,'删除资产 '+nm)
+        /* 给该资产名下无期次ID的老流水打孤儿标记，避免同名重建后误命中 */
+        var chain=Promise.resolve();
+        STORE.txn.forEach(function(t){
+          if(txtOf(t,F.tPeriod)) return;                    /* 有期次ID的天然隔离，无需处理 */
+          if(txtOf(t,F.tAsset)!==nm) return;
+          var o={}; var raw=txtOf(t,F.tNote);
+          try{ var p=JSON.parse(raw); if(p&&typeof p==='object') o=p; }catch(e){ if(raw) o.memo=raw; }
+          o.orphan=true;
+          var pv={}; pv[F.tNote]={text:JSON.stringify(o)};
+          chain=chain.then(function(){ return updateRecordIn(DB_TXN,rid(t),pv,'流水/'+(txtOf(t,F.tType)||''),'标记孤儿流水（资产 '+nm+' 已删除）'); });
+        });
+        chain.then(function(){ return deleteRecordIn(DB_ASSETS,did,'资产/'+nm,'删除资产 '+nm); })
           .then(afterWrite).catch(function(){setSync(false,'删除失败');});
       });
       return;
@@ -2058,22 +2273,22 @@ function init(){
   restoreAiResult();  /* 恢复本机缓存的最后一次建议，页面重开不丢 */
   setSync(true,'已连接 · 同步中');
   db.onUpdated(function(){ loadAll().then(refreshAll); });
-  /* 打开即自动同步：抓所有产品净值+汇率，抓完再重载显示，保证「改」和汇总都是最新。
+  /* 打开即自动同步：抓所有产品净值+汇率，同步完成后才展示汇总数字，避免拿旧值冒充实时。
      若桌面 App 启动那次刚抓过（server 端 10 分钟内），后端会快速返回，不会重复外网请求。 */
   var bootSync=function(){
     return db.syncAll().then(function(r){
       LAST_SYNC=r;  /* 记住自动同步结果，点「结果」可随时查看 */
-      return loadAll().then(function(){ return recordTrend(); })
-        .then(function(){ return loadAll(); })
-        .then(function(){ refreshAll(); });
-    }).catch(function(){});
+      return loadAll().then(function(){ refreshAll(); return true; });
+    }).catch(function(){ return false; });
   };
   loadAll().then(function(){
-    refreshAll();
-    if(AUTO_SYNCED){ setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }
+    if(AUTO_SYNCED){ refreshAll(); setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }
     AUTO_SYNCED=true;
     setSync(true,'自动同步中…');
-    bootSync().then(function(){ setSync(true,'已同步 · '+STORE.assets.length+' 项'); });
+    bootSync().then(function(ok){
+      if(!ok){ refreshAll(); setSync(false,'自动同步失败 · 显示上次数据'); return; }
+      setSync(true,'已同步 · '+STORE.assets.length+' 项');
+    });
   }).catch(function(){ setSync(false,'加载失败，请刷新'); });
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);

@@ -108,12 +108,15 @@ def api_refresh_rate():
         import rate_fetch
         rs = rate_fetch.run(verbose=True)
         rates = {r["currency"]: r["rate"] for r in rs["results"] if r["status"] == "ok"}
+        protected = [r["currency"] + "：" + r["msg"] for r in rs["results"]
+                     if r.get("status") == "skip" and r.get("msg")]
         return jsonify({
-            "ok": bool(rates),
+            "ok": bool(rates) or bool(protected),
             "rates": rates,
             "source": rs["source"],
             "time": rs["time"],
             "msg": rs["fallback"],
+            "protected": protected,
             "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
     finally:
@@ -164,8 +167,11 @@ def api_sync_all():
             import rate_fetch
             rs = rate_fetch.run(verbose=False)
             rates = {r["currency"]: r["rate"] for r in rs["results"] if r["status"] == "ok"}
-            out["rate"] = {"ok": bool(rates), "rates": rates,
-                           "source": rs.get("source", ""), "time": rs.get("time", "")}
+            protected = [r["currency"] + "：" + r["msg"] for r in rs["results"]
+                         if r.get("status") == "skip" and r.get("msg")]
+            out["rate"] = {"ok": bool(rates) or bool(protected), "rates": rates,
+                           "source": rs.get("source", ""), "time": rs.get("time", ""),
+                           "protected": protected}
         except Exception as e:
             out["rate"] = {"ok": False, "msg": str(e)}
         finally:
