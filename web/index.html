@@ -2385,8 +2385,8 @@ function init(){
   restoreAiResult();  /* 恢复本机缓存的最后一次建议，页面重开不丢 */
   setSync(true,'已连接 · 同步中');
   db.onUpdated(function(){ loadAll().then(refreshAll); });
-  /* 打开即自动同步：抓所有产品净值+汇率，同步完成后才展示汇总数字，避免拿旧值冒充实时。
-     若桌面 App 启动那次刚抓过（server 端 10 分钟内），后端会快速返回，不会重复外网请求。 */
+  /* 打开即自动同步：抓所有产品净值+汇率。
+     若桌面 App 启动那次刚抓过（server 端 10 秒内），后端会快速返回，不会重复外网请求。 */
   var bootSync=function(){
     setSyncBusy(true,'打开时自动同步');
     return db.syncAll().then(function(r){
@@ -2395,11 +2395,17 @@ function init(){
     }).catch(function(){ setSyncBusy(false); return false; });
   };
   loadAll().then(function(){
-    if(AUTO_SYNCED){ refreshAll(); setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }
+    /* 先把库里已有的数据渲染出来，绝不等同步——同步是外网请求，产品多时一轮可能要
+       几十秒，等它跑完才渲染会让界面一直停在「资产 0 / 空列表」。
+       旧值不会被冒充成实时：统计卡标「净值数据截至 X 日」，超过 10 天的净值、超过
+       30 天的汇率由 dataFreshness() 打陈旧标记，状态栏明确写着「后台同步中」。 */
+    refreshAll();
+    if(AUTO_SYNCED){ setSync(true,'已同步 · '+STORE.assets.length+' 项'); return; }
     AUTO_SYNCED=true;
-    setSync(true,'自动同步中…');
+    setSync(true,'显示上次数据 · 后台同步中…');
+    /* 同步放后台跑，不阻塞界面；跑完由 bootSync 内部重新 loadAll + refreshAll 刷新 */
     bootSync().then(function(ok){
-      if(!ok){ refreshAll(); setSync(false,'自动同步失败 · 显示上次数据'); return; }
+      if(!ok){ setSync(false,'自动同步失败 · 显示上次数据'); return; }
       setSync(true,'已同步 · '+STORE.assets.length+' 项');
     });
   }).catch(function(){ setSync(false,'加载失败，请刷新'); });
