@@ -58,10 +58,50 @@ def service_ready():
         return False
 
 
+def _kill_pids(pids):
+    """结束一组进程：先 SIGTERM，给 3 秒优雅退出，仍存活再 SIGKILL。"""
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception as e:
+            _log("结束进程 %d 失败：%s" % (pid, e))
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        if not [p for p in pids if _is_pid_alive(p)]:
+            return
+        time.sleep(0.2)
+    for pid in pids:
+        if _is_pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+                _log("强制结束进程 (PID %d)" % pid)
+            except Exception as e:
+                _log("强制结束进程 %d 失败：%s" % (pid, e))
+
+
+def _wait_port_free(seconds=6):
+    """等端口释放；返回是否已空。"""
+    for _ in range(int(seconds / 0.25)):
+        if not port_open():
+            return True
+        time.sleep(0.25)
+    return not port_open()
+
+
 def ensure_service():
-    """返回本进程拉起的子进程；服务已在运行则返回 None（不重复拉起）。"""
-    if service_ready():
-        return None
+    """拉起本进程自己的服务，返回子进程；起不来返回 None。
+
+    端口上若已有监听进程，一律当作上一轮没退干净的残留：先清掉再拉起新的，
+    **绝不复用**。本 App 是手动模式、源码即改即生效，复用旧进程会让代码改动
+    不生效（典型症状：新接口 404、页面提示"反查失败"）。
+    """
+    stale = _pids_on_port()
+    if stale:
+        _log("发现端口 %d 残留进程 %s，先清理再启动新服务" % (PORT, stale))
+        _kill_pids(stale)
+        if not _wait_port_free():
+            _log("端口 %d 仍被占用，无法启动新服务（请检查是否有其他程序使用）" % PORT)
+            return None
     os.makedirs(os.path.join(BASE_DIR, "data"), exist_ok=True)
     log = open(DESKTOP_LOG, "a")
     # 关键：不加 start_new_session，让服务与桌面进程同组；关闭时可连带回收。
@@ -125,22 +165,15 @@ def stop_service(proc):
         _log("已终止服务进程 (PID %d)" % proc.pid)
 
     # 兜底：反查端口，把残留的监听进程也清掉（含非本进程拉起的情况）
-    for pid in _pids_on_port():
-        try:
-            os.kill(pid, signal.SIGTERM)
-            time.sleep(0.3)
-            if _is_pid_alive(pid):
-                os.kill(pid, signal.SIGKILL)
-            _log("已清理端口残留进程 (PID %d)" % pid)
-        except Exception as e:
-            _log("清理端口残留进程 %d 失败：%s" % (pid, e))
+    stale = _pids_on_port()
+    if stale:
+        _kill_pids(stale)
+        _log("已清理端口残留进程 %s" % stale)
 
     # 等待端口真正释放（最多约 6 秒）
-    for _ in range(24):
-        if not port_open():
-            _log("端口 %d 已释放" % PORT)
-            return True
-        time.sleep(0.25)
+    if _wait_port_free():
+        _log("端口 %d 已释放" % PORT)
+        return True
     _log("端口 %d 仍被占用（请检查是否有其他程序使用）" % PORT)
     return False
 

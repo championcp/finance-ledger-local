@@ -25,18 +25,30 @@ import hashlib
 import random
 import string
 import datetime
+import threading
 import urllib.request
 
 BASE = "https://xinxipilu.chinawealth.com.cn/lcxp-platService"
 TIMEOUT = 25
 TTL = 1800          # 握手缓存 30 分钟
-CALL_GAP = 2.5      # 业务请求最小间隔（秒），接口连续请求约 9 次会 503
+CALL_GAP = 6.0      # 业务请求最小间隔（秒）。
+# 实测（2026-12-05）：间隔 2.5 秒连续请求约 7 次后接口开始返回 code=-1「验证失败」，
+# 一轮 10 个浙银类产品必然撞风控。放大到 6 秒后单轮请求密度降到原来的 42%。
 RETRIES = 2
 
 # 风控熔断：一旦接口返回「验证失败」/验证码类拒绝，本进程内后续请求直接短路，
 # 不再逐个产品去撞接口。风控是账户级（按来源 IP）而非按产品，继续请求只会延长封禁。
-# 只在进程内生效，不落盘——重启 App 即恢复尝试。
-_RISK_GUARD = {"tripped": False, "reason": ""}
+# **熔断有到期时间**：到期后进入「半开」，放行一次试探请求——成功即完全解除，
+# 再次撞风控则重新熔断并把时长拉长一档（30 → 60 → 120 分钟封顶）。
+# 只在进程内生效，不落盘——重启 App 即立即恢复。
+_RISK_GUARD = {"tripped": False, "reason": "", "until": 0.0, "hits": 0,
+               "probing": False}
+_RISK_STEPS = (1800, 3600, 7200)
+
+# 半开试探令牌按线程记：外层入口（fetch_nav）拿到试探权后，内层嵌套调用
+# （fetch_nav_by_reg）必须放行，否则试探永远走不通；其他线程仍被挡住，
+# 避免多个产品同时去撞接口。
+_TLS = threading.local()
 
 # 这些原因属于「已拿到确定答案」，重试不会有任何不同结果，必须立即返回，
 # 否则每个产品白等 CALL_GAP*(1+2) 秒，8 个产品就是一分钟以上。
@@ -50,6 +62,18 @@ _LAST_CALL = [0.0]
 # 只在进程内生效，不落盘——重启 App 即恢复尝试。
 _COOLDOWN = {"until": 0.0, "fails": 0}
 _COOLDOWN_STEPS = (30, 60, 120, 300)
+
+# 「该产品暂无净值」记忆：避免每轮同步都为同一批抓不到的产品白打接口。
+# **必须有到期时间**：新发产品今天没披露、明天可能就披露了，永久跳过等于永久丢失。
+# 两种口径区分对待：
+#   - "undisclosed"：接口查得到产品、但净值字段为空（新品未披露 / 现金管理类）
+#     → 6 小时后自动重试，尽快接住新品披露。
+#   - "structural"：兜底接口有大量净值记录、但 shareNetVal 全为空字符串
+#     （美元现金管理类等结构性不披露单位净值）→ 24 小时后重试一次。
+# 手动点「立即同步」(force) 与重启 App 都会清空记忆，立刻重试。
+_NO_NAV = {}
+_NO_NAV_TTL = {"undisclosed": 6 * 3600, "structural": 24 * 3600}
+_NO_NAV_LOCK = threading.Lock()
 
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
@@ -85,6 +109,8 @@ def _clear_cooldown():
 
 def _enter_cooldown():
     """接口被拒后进入冷却，时长随连续失败次数递增。返回本次冷却秒数。"""
+    # 试探请求若没撞风控但也没成功（如 503），本次试探结束，允许下次到期再试
+    _release_probe()
     n = _COOLDOWN["fails"]
     _COOLDOWN["fails"] = n + 1
     sec = _COOLDOWN_STEPS[min(n, len(_COOLDOWN_STEPS) - 1)]
@@ -102,14 +128,91 @@ def _cooldown_block():
 
 
 def risk_tripped():
-    """本进程是否已触发风控熔断（供调用方决定是否跳过后续产品）。"""
-    return _RISK_GUARD["tripped"]
+    """本进程是否仍处于风控熔断期内（到期后进入半开，会放行一次试探）。"""
+    return _RISK_GUARD["tripped"] and time.time() < _RISK_GUARD["until"]
+
+
+def risk_retry_in():
+    """熔断剩余秒数（0 表示未熔断或已到期可试探）。"""
+    if not _RISK_GUARD["tripped"]:
+        return 0.0
+    return max(0.0, _RISK_GUARD["until"] - time.time())
+
+
+def _risk_block():
+    """入口熔断检查。返回 True 表示本次不该发起请求（原因已写入 _SESSION['err']）。
+
+    熔断期内零请求短路；到期后放行**一次**试探（probing），试探撞风控会重新熔断并
+    把时长拉长一档，试探成功则完全解除。这样既不会让 8 个产品逐个去撞接口，
+    也不会因为进程一直开着就永远不再尝试——服务常驻时熔断必须能自己恢复。
+    """
+    if not _RISK_GUARD["tripped"]:
+        return False
+    if getattr(_TLS, "probing", False):
+        return False  # 本线程已持有试探令牌（外层入口已放行），嵌套调用直接放行
+    left = risk_retry_in()
+    if left > 0:
+        _SESSION["err"] = ("中国理财网风控未解除（%s），约 %d 分钟后自动重试；"
+                           "重启 App 可立即恢复" % (_RISK_GUARD["reason"],
+                                              int(left // 60) + 1))
+        return True
+    if _RISK_GUARD["probing"]:
+        _SESSION["err"] = "中国理财网风控试探中，请稍后再试"
+        return True
+    _RISK_GUARD["probing"] = True
+    _TLS.probing = True
+    return False
+
+
+def _release_probe():
+    """本次试探结束（无论结果），释放线程令牌。"""
+    _RISK_GUARD["probing"] = False
+    _TLS.probing = False
+
+
+def _clear_risk():
+    _release_probe()
+    _RISK_GUARD.update({"tripped": False, "reason": "", "until": 0.0, "hits": 0})
 
 
 def reset_risk_guard():
-    """手动解除风控熔断与冷却（一般不需要：重启 App 即恢复）。"""
-    _RISK_GUARD.update({"tripped": False, "reason": ""})
+    """手动解除风控熔断与冷却（一般不需要：熔断会到期自动试探，重启 App 即恢复）。"""
+    _clear_risk()
     _clear_cooldown()
+
+
+def remember_no_nav(reg, kind="undisclosed"):
+    """记住「该登记编码暂无净值」，到期自动重试。kind: undisclosed / structural。"""
+    code = str(reg or "").strip().upper()
+    if not code:
+        return 0
+    ttl = _NO_NAV_TTL.get(kind, _NO_NAV_TTL["undisclosed"])
+    with _NO_NAV_LOCK:
+        _NO_NAV[code] = {"until": time.time() + ttl, "kind": kind}
+    return ttl
+
+
+def no_nav_left(reg):
+    """该登记编码的「暂无净值」记忆剩余秒数；0 表示没记住或已到期（可重试）。"""
+    code = str(reg or "").strip().upper()
+    with _NO_NAV_LOCK:
+        e = _NO_NAV.get(code)
+        if not e:
+            return 0.0
+        left = e["until"] - time.time()
+        if left <= 0:
+            _NO_NAV.pop(code, None)
+            return 0.0
+        return left
+
+
+def forget_no_nav(reg=None):
+    """清空记忆（reg 为空则全清）。手动「立即同步」与成功抓到净值时调用。"""
+    with _NO_NAV_LOCK:
+        if reg is None:
+            _NO_NAV.clear()
+        else:
+            _NO_NAV.pop(str(reg or "").strip().upper(), None)
 
 
 def _is_risk_control(out):
@@ -119,7 +222,11 @@ def _is_risk_control(out):
 
 
 def _trip_risk(reason):
-    _RISK_GUARD.update({"tripped": True, "reason": reason})
+    hits = _RISK_GUARD["hits"] + 1
+    sec = _RISK_STEPS[min(hits - 1, len(_RISK_STEPS) - 1)]
+    _release_probe()
+    _RISK_GUARD.update({"tripped": True, "reason": reason,
+                        "until": time.time() + sec, "hits": hits})
 
 
 def _post(path, body, headers=None):
@@ -199,9 +306,15 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
     if not is_valid_reg(reg):
         _SESSION["err"] = "产品登记编码格式不对（应为 C 或 Z 开头 + 13 位数字）"
         return None, None, None
-    # 风控熔断：本进程已被拒绝过，不再逐个产品去撞接口，避免延长封禁
-    if _RISK_GUARD["tripped"]:
-        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+    # 「暂无净值」记忆期内：零请求短路。到期自动重试，新品披露后能自己接上。
+    left = no_nav_left(reg)
+    if left > 0:
+        _SESSION["err"] = ("该产品暂无净值（上次确认），约 %d 小时后自动重试；"
+                           "点「立即同步」可立刻重试" % (int(left // 3600) + 1))
+        return None, None, None
+    # 风控熔断：本进程仍在熔断期内则不再逐个产品去撞接口，避免延长封禁；
+    # 熔断到期后放行一次试探，成功即解除。
+    if _risk_block():
         return None, None, None
     # 冷却：上一次请求被拒，冷却期内不发起新请求（同一轮同步里后续产品直接短路）
     if _cooldown_block():
@@ -237,8 +350,11 @@ def fetch_nav_by_reg(prod_reg_code, retries=RETRIES):
                         val = None
                     if val is None or val <= 0:
                         last = "该产品暂未披露净值（现金管理类等产品常见）"
+                        remember_no_nav(reg, "undisclosed")
                     else:
+                        _clear_risk()
                         _clear_cooldown()
+                        forget_no_nav(reg)
                         return (val, hit.get("subShareDate") or "",
                                 hit.get("currency") or "人民币")
         except Exception as e:
@@ -259,22 +375,45 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
 
     优先按登记编码查（fetch_nav_by_reg，不依赖份额码）；失败再用份额码+登记码兜底。
     sub_share_code：份额/销售代码；prod_reg_code：产品登记编码。
+
+    **兜底不得掩盖直查的真实原因**：直查撞风控 / 进入冷却 / 已确认暂未披露净值时，
+    兜底接口拿不到更多信息，只会多撞一次接口（延长封禁）并把原因覆盖成
+    「无净值记录」——用户会误以为登记编码填错而去反复改。
     """
     _SESSION["err"] = ""
-    # 风控熔断：不再走兜底接口，避免多撞一次延长封禁
-    if _RISK_GUARD["tripped"]:
-        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+    # 「暂无净值」记忆期内：直查与兜底都不发请求，避免每轮白打两次接口。
+    left = no_nav_left(prod_reg_code)
+    if left > 0:
+        _SESSION["err"] = ("该产品暂无净值（上次确认），约 %d 小时后自动重试；"
+                           "点「立即同步」可立刻重试" % (int(left // 3600) + 1))
+        return None, None, None
+    # 风控熔断：熔断期内不再走兜底接口，避免多撞一次延长封禁；到期后放行一次试探
+    if _risk_block():
         return None, None, None
     if _cooldown_block():
         return None, None, None
+    direct_err = ""
     # 1) 优先按登记编码直接查（最稳，只需一个标识）
     if is_valid_reg(prod_reg_code):
         nv, d, cur = fetch_nav_by_reg(prod_reg_code, retries=retries)
         if nv is not None:
             return nv, d, cur
+        direct_err = _SESSION.get("err", "") or ""
+        # 直查失败后先判断还该不该兜底：
+        # 熔断期内 / 冷却中 / 已确认暂未披露净值 → 兜底无意义且有害，直接保留真实原因返回。
+        if risk_tripped():
+            _SESSION["err"] = direct_err or (
+                "中国理财网风控未解除（%s），约 %d 分钟后自动重试；重启 App 可立即恢复"
+                % (_RISK_GUARD["reason"], int(risk_retry_in() // 60) + 1))
+            return None, None, None
+        if cooldown_left() > 0:
+            _SESSION["err"] = direct_err or (
+                "中国理财网冷却中（还需 %d 秒），上次请求被拒；请稍后再试"
+                % (int(cooldown_left()) + 1))
+            return None, None, None
         # 登记码已确认匹配到产品、只是净值没披露，兜底接口也拿不到，
         # 直接保留准确原因，避免多撞一次接口、把原因覆盖成"净值无效"。
-        if "暂未披露净值" in _SESSION.get("err", ""):
+        if "暂未披露净值" in direct_err:
             return None, None, None
     # 2) 兜底：份额码 + 登记码走净值接口
     if not prod_reg_code:
@@ -296,6 +435,9 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
     }
     last = ""
     for attempt in range(retries + 1):
+        # 兜底过程中若已熔断，不再发下一次请求
+        if _risk_block():
+            return None, None, None
         try:
             out = _call("/product/getNetValueList", params)
             if out.get("code") != 200:
@@ -320,8 +462,13 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
                         val = None
                     if val is None or val <= 0:
                         last = "净值无效"
+                        # 有净值记录但净值为空：结构性不披露（如美元现金管理类），
+                        # 记住 24 小时，别每轮都来白打两次接口。
+                        remember_no_nav(prod_reg_code, "structural")
                     else:
+                        _clear_risk()
                         _clear_cooldown()
+                        forget_no_nav(prod_reg_code)
                         return (val, latest.get("netValueDate"),
                                 latest.get("currency") or "人民币")
         except Exception as e:
@@ -333,7 +480,12 @@ def fetch_nav(sub_share_code, prod_reg_code, retries=RETRIES):
             break
         if attempt < retries:
             time.sleep(CALL_GAP * (attempt + 1))
-    _SESSION["err"] = last
+    # 兜底失败时的笼统原因（无净值记录 / 净值无效）不得覆盖直查已拿到的真实原因：
+    # 直查说「未查到该登记编码对应的产品」才是问题所在，兜底的空列表只是果不是因。
+    if direct_err and last in ("无净值记录", "净值无效"):
+        _SESSION["err"] = direct_err
+    else:
+        _SESSION["err"] = last
     return None, None, None
 
 
@@ -351,8 +503,7 @@ def search_by_name(keyword, page_size=20):
     if len(kw) < 2:
         _SESSION["err"] = "请输入至少 2 个字的产品名称"
         return []
-    if _RISK_GUARD["tripped"]:
-        _SESSION["err"] = "中国理财网风控未解除（%s），本次跳过；请稍后再试" % _RISK_GUARD["reason"]
+    if _risk_block():
         return []
     if _cooldown_block():
         return []
@@ -371,6 +522,7 @@ def search_by_name(keyword, page_size=20):
         else:
             _enter_cooldown()
         return []
+    _clear_risk()
     _clear_cooldown()
     lst = (out.get("data") or {}).get("list") or []
     items = []
