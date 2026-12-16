@@ -258,7 +258,7 @@ tr.rowclick.open{background:#eef4ff}
 <div class="mask" id="txnMask">
   <div class="modal">
     <h3>记一笔 · <span id="txnAssetName"></span></h3>
-    <div class="hint" style="margin-bottom:12px">交易日默认为当天，可改成真实交易日期（晚登记也不怕）。「普通记账」只记流水；「续期 / 赎回买新 / 赎回买回」会按交易日自动归档旧一期、新开一期并各算收益。</div>
+    <div class="hint" style="margin-bottom:12px">交易日默认为当天，可改成真实交易日期（晚登记也不怕，收益按交易日归年）。保存后写一条流水，并把该产品的最新份额、最新金额改一次，改完即最终值，不用再去「改」里重复登记。净值型买入 / 卖出要填「本笔份额」（从银行 App 交易明细抄，不用金额÷净值反推）；理财产品赎回选「卖出」并填赎回份额。到期只提示，不会自动归档旧一期或新开一期。</div>
     <form id="txnForm" class="form-grid"></form>
     <div class="acts">
       <button class="btn ghost" id="txnCancel">取消</button>
@@ -1413,7 +1413,7 @@ function renderGain(){
         '<td class="num '+gainCls(net)+'">'+(net>=0?'+':'-')+money(Math.abs(net))+'</td></tr>';
     }).join('');
     if(!body) body='<tr><td colspan="5" class="empty">还没有按交易日登记的落袋流水，点资产行的「记一笔」添加</td></tr>';
-    note.textContent='只统计「记一笔」里卖出 / 取出 / 利息 / 分红等已落袋流水，按交易日归年。续期、赎回买新 / 买回的到账金额已计入对应期次的收益，不在这里重复。';
+    note.textContent='只统计「记一笔」里卖出 / 取出 / 利息 / 分红等已落袋流水，按交易日归年。这里只是展示口径，不参与收益公式；资金搬移（取出转买理财）记两笔独立流水，各自归到自己的产品。';
   }
   box.innerHTML=gainTable(head,body);
 }
