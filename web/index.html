@@ -70,6 +70,14 @@ td.num,th.num{text-align:right}
 tr.rowclick{cursor:pointer}
 tr.rowclick:hover{background:#f8fafc}
 tr.rowclick.open{background:#eef4ff}
+tr.closed-row{opacity:.55;background:#fafafa;color:#64748b}
+tr.closed-row:hover{background:#f2f4f7}
+tr.closed-row b{color:#64748b}
+tr.closed-group{cursor:pointer;background:#f1f5f9;color:#475569;font-weight:700}
+tr.closed-group:hover{background:#e8eef5}
+tr.closed-group .cg-arrow{display:inline-block;transition:transform .15s;margin-right:6px}
+tr.closed-group.open .cg-arrow{transform:rotate(90deg)}
+tr.closed-row.hidden{display:none}
 .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 #assetForm.fixed .navfield,#assetForm.fixed .navtip{display:none}
 #assetForm:not(.fixed) .fixedtip{display:none}
@@ -1478,57 +1486,68 @@ function detailHTML(recId){
   h+='</div>';
   return h;
 }
+var CLOSED_OPEN=false;   /* 已结清/余额为0 折叠区是否展开 */
+function assetRowHTML(r, closed){
+  var id=rid(r), name=selOf(r,F.aName);
+  var principal=num(r[F.aPrincipal]), mv=num(r[F.aMarket]);
+  var cur=selOf(r,F.aCurrency)||'人民币';
+  var cnyMV=toCNY(mv, cur);
+  var isDebt=isLiab(selOf(r,F.aCat));
+  var st=selOf(r,F.aStatus), isHist=(st==='已结清'||st==='已赎回');
+  /* 收益 = 当前市值 + 已落袋现金 − 累计投入（都按原币再折¥，避免先折后加的误差）；
+     本期流水按 record_id 精确归属，旧数据回退按名字 */
+  var cashed=cashIn(name,id), invested=principal+cashOut(name,id);
+  var gain=toCNY(mv+cashed-invested, cur);
+  var gainTxt = isDebt ? '—' : ((gain>=0?'+':'-')+money(Math.abs(gain)));
+  var gainCls = gain>0?'money-up':(gain<0?'money-down':'');
+  var open = EXPANDED===id;
+  var meta=navMeta(r), track=navTrack(r), share=meta.share, nav=meta.nav, navDate=meta.navDate;
+  var isNavAsset = isNavCat(selOf(r,F.aCat));
+  if(!isNavAsset){ track=''; share=''; nav=''; navDate=''; }  /* 余额型即使残留旧净值字段也不展示 */
+  var isTrack = !!track || !!share || hasRegCode(meta);
+  var need = needNavFill(r);
+  var closedTag = closed?'<span class="hist-tag">已结清</span>':'';
+  var tags = closedTag + (isHist?'<span class="hist-tag">'+esc(st)+'</span>':'') + (meta.periodLabel?'<span class="hist-tag">'+esc(meta.periodLabel)+'</span>':'');
+  var ownerTxt = selOf(r,F.aOwner)?esc(ownerLabel(selOf(r,F.aOwner))):'';
+  var orgTxt = txtOf(r,F.aOrg)?esc(txtOf(r,F.aOrg)):'';
+  var metaLine = (orgTxt&&ownerTxt) ? '<div class="hint">'+orgTxt+' · '+ownerTxt+'</div>' : (ownerTxt?'<div class="hint">'+ownerTxt+'</div>':(orgTxt?'<div class="hint">'+orgTxt+'</div>':''));
+  var mvCell = '<b>'+fmtMoney(mv, cur)+'</b>' + (cur!=='人民币'?'<div class="hint">≈ '+money(cnyMV)+'</div>':'');
+  var shareCell = share ? num(share).toLocaleString('zh-CN',{maximumFractionDigits:2}) : (isTrack?'<span style="color:var(--warn)">待补</span>':'<span class="hint">—</span>');
+  var navCell = nav ? esc(nav) : (isTrack?'<span style="color:var(--warn)">待更新</span>':'<span class="hint">—</span>');
+  var navTip = navDate ? '<div class="hint">'+esc(navDate)+'</div>' : '';
+  var cls = 'rowclick'+(open?' open':'')+(closed?' closed-row':'')+(!closed&&isHist?' hist':'')+(closed&&!CLOSED_OPEN?' hidden':'');
+  var h='<tr class="'+cls+'" data-row="'+esc(id)+'">'+
+    '<td><b>'+esc(name)+'</b>'+syncBadgeHTML(name)+tags+(need&&!closed?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+metaLine+'</td>'+
+    '<td>'+esc(selOf(r,F.aCat))+'</td>'+
+    '<td class="num">'+fmtMoney(principal, cur)+'</td>'+
+    '<td class="num">'+shareCell+'</td>'+
+    '<td class="num"><b>'+navCell+'</b>'+navTip+'</td>'+
+    '<td class="num">'+mvCell+'</td>'+
+    '<td class="num '+gainCls+'">'+gainTxt+'</td>'+
+    '<td>'+esc(d10(r[F.aDue]))+'</td>'+
+    '<td>'+
+      '<button class="btn mini txn" data-txn="'+esc(id)+'">记一笔</button> '+
+      '<button class="btn mini ghost" data-corr="'+esc(id)+'">校正</button> '+
+      '<button class="btn mini ghost" data-edit="'+esc(id)+'">改</button> '+
+      '<button class="btn mini danger" data-del="'+esc(id)+'">删</button>'+
+    '</td></tr>';
+  if(open) h+='<tr class="detail'+(closed&&!CLOSED_OPEN?' hidden':'')+'"><td colspan="9">'+detailHTML(id)+'</td></tr>';
+  return h;
+}
 function renderMainTable(){
   var tb=document.querySelector('#assetTable tbody');
   if(!STORE.assets.length){ tb.innerHTML='<tr><td colspan="12" class="empty">还没有登记，点「新增一笔」开始</td></tr>'; return; }
-  var html='';
+  var active=[], closed=[];
   STORE.assets.forEach(function(r){
-    var id=rid(r), name=selOf(r,F.aName);
-    var principal=num(r[F.aPrincipal]), mv=num(r[F.aMarket]);
-    var cur=selOf(r,F.aCurrency)||'人民币';
-    var cnyMV=toCNY(mv, cur);
-    var isDebt=isLiab(selOf(r,F.aCat));
-    var st=selOf(r,F.aStatus), isHist=(st==='已结清'||st==='已赎回');
-    /* 收益 = 当前市值 + 已落袋现金 − 累计投入（都按原币再折¥，避免先折后加的误差）；
-       本期流水按 record_id 精确归属，旧数据回退按名字 */
-    var cashed=cashIn(name,id), invested=principal+cashOut(name,id);
-    var gain=toCNY(mv+cashed-invested, cur);
-    var gainTxt = isDebt ? '—' : ((gain>=0?'+':'-')+money(Math.abs(gain)));
-    var gainCls = gain>0?'money-up':(gain<0?'money-down':'');
-    var open = EXPANDED===id;
-    var meta=navMeta(r), track=navTrack(r), share=meta.share, nav=meta.nav, navDate=meta.navDate;
-    var isNavAsset = isNavCat(selOf(r,F.aCat));
-    if(!isNavAsset){ track=''; share=''; nav=''; navDate=''; }  /* 余额型即使残留旧净值字段也不展示 */
-    /* 已启用净值跟踪：有净值代码、有份额，或有合法产品登记编码（按编码直查） */
-    var isTrack = !!track || !!share || hasRegCode(meta);
-    /* 缺份额/净值代码的提示：有合法登记编码或手工维护型都不提示补净值代码（与后端抓取口径一致） */
-    var need = needNavFill(r);
-    var tags = (isHist?'<span class="hist-tag">'+esc(st)+'</span>':'') + (meta.periodLabel?'<span class="hist-tag">'+esc(meta.periodLabel)+'</span>':'');
-    var ownerTxt = selOf(r,F.aOwner)?esc(ownerLabel(selOf(r,F.aOwner))):'';
-    var orgTxt = txtOf(r,F.aOrg)?esc(txtOf(r,F.aOrg)):'';
-    var metaLine = (orgTxt&&ownerTxt) ? '<div class="hint">'+orgTxt+' · '+ownerTxt+'</div>' : (ownerTxt?'<div class="hint">'+ownerTxt+'</div>':(orgTxt?'<div class="hint">'+orgTxt+'</div>':''));
-    /* 当前金额：人民币只显示一个数字；外币在主数字下方小字显示折合¥ */
-    var mvCell = '<b>'+fmtMoney(mv, cur)+'</b>' + (cur!=='人民币'?'<div class="hint">≈ '+money(cnyMV)+'</div>':'');
-    var shareCell = share ? num(share).toLocaleString('zh-CN',{maximumFractionDigits:2}) : (isTrack?'<span style="color:var(--warn)">待补</span>':'<span class="hint">—</span>');
-    var navCell = nav ? esc(nav) : (isTrack?'<span style="color:var(--warn)">待更新</span>':'<span class="hint">—</span>');
-    var navTip = navDate ? '<div class="hint">'+esc(navDate)+'</div>' : '';
-    html+='<tr class="rowclick'+(open?' open':'')+(isHist?' hist':'')+'" data-row="'+esc(id)+'">'+
-      '<td><b>'+esc(name)+'</b>'+syncBadgeHTML(name)+tags+(need?'<div style="color:var(--warn);font-size:12px">⚠ 点「改」补份额/净值代码</div>':'')+metaLine+'</td>'+
-      '<td>'+esc(selOf(r,F.aCat))+'</td>'+
-      '<td class="num">'+fmtMoney(principal, cur)+'</td>'+
-      '<td class="num">'+shareCell+'</td>'+
-      '<td class="num"><b>'+navCell+'</b>'+navTip+'</td>'+
-      '<td class="num">'+mvCell+'</td>'+
-      '<td class="num '+gainCls+'">'+gainTxt+'</td>'+
-      '<td>'+esc(d10(r[F.aDue]))+'</td>'+
-      '<td>'+
-        '<button class="btn mini txn" data-txn="'+esc(id)+'">记一笔</button> '+
-        '<button class="btn mini ghost" data-corr="'+esc(id)+'">校正</button> '+
-        '<button class="btn mini ghost" data-edit="'+esc(id)+'">改</button> '+
-        '<button class="btn mini danger" data-del="'+esc(id)+'">删</button>'+
-      '</td></tr>';
-    if(open) html+='<tr class="detail"><td colspan="9">'+detailHTML(id)+'</td></tr>';
+    if(num(r[F.aMarket])<=0) closed.push(r); else active.push(r);
   });
+  var html='';
+  active.forEach(function(r){ html+=assetRowHTML(r,false); });
+  if(closed.length){
+    html+='<tr class="closed-group'+(CLOSED_OPEN?' open':'')+'" data-closed-toggle="1">'+
+      '<td colspan="9"><span class="cg-arrow">▶</span>已结清 / 余额为 0（'+closed.length+'） · 点此'+(CLOSED_OPEN?'收起':'展开')+'</td></tr>';
+    closed.forEach(function(r){ html+=assetRowHTML(r,true); });
+  }
   tb.innerHTML=html;
 }
 
@@ -1813,6 +1832,14 @@ function recompute(rec, txns){
     var tp=valOf(t[F.tPeriod]);
     return tp ? tp===id : valOf(t[F.tAsset])===name;   /* 期次ID精确；老流水无ID按名字（兼容） */
   });
+  /* 历史数据（无 base* 留档）：落库份额/金额即冻结基准，已含老流水效力，不再整段重放；
+     只重放「带结算键且尚未结算」的新流水。结算后键写入资产备注 appliedTxns，
+     后续重算不再重复计入，保证幂等。新数据（有 base*）沿用买入日基准重放全部流水。 */
+  var isLegacy=(meta.baseShare==='') || (!navCat && meta.baseAmount==='');
+  var applied=meta.appliedTxns||[];
+  var replay=isLegacy ? mine.filter(function(t){
+    var k=valOf(t['结算键']); return k && applied.indexOf(k)<0;
+  }) : mine;
   var shareC=corrOf(meta,'shareCorrection'), valueC=corrOf(meta,'valueCorrection');
   var anchors=[]; if(shareC&&shareC.asOf) anchors.push(shareC.asOf);
   if(valueC&&valueC.asOf) anchors.push(valueC.asOf);
@@ -1823,27 +1850,26 @@ function recompute(rec, txns){
     var amt=base;
     if(valueC){
       amt=valueC.value;
-      if(valueC.asOf){ var d=applyTxnDelta(mine,function(x){return !!x&&x>valueC.asOf;}); amt+=d.adjust; }
-    } else mine.forEach(function(t){ amt += (TXN_DIR[valOf(t[F.tType])]||0)*num(valOf(t[F.tAmount])); });
+      if(valueC.asOf){ var d=applyTxnDelta(replay,function(x){return !!x&&x>valueC.asOf;}); amt+=d.adjust; }
+    } else replay.forEach(function(t){ amt += (TXN_DIR[valOf(t[F.tType])]||0)*num(valOf(t[F.tAmount])); });
     return {amt:Math.max(0,amt), share:'', adjust:0};
   }
 
   var nv=effectiveNavMeta(rec).nav;
-  var isLegacy=(meta.baseShare==='');
   var baseShr=isLegacy?num(meta.share):num(meta.baseShare);
   var share=baseShr, adjust=isLegacy?num(meta.mvAdjust):0;
   if(!anchor){
-    if(!isLegacy){ var d=applyTxnDelta(mine,function(){return true;}); share+=d.share; adjust+=d.adjust; }
+    var d=applyTxnDelta(replay,function(){return true;}); share+=d.share; adjust+=d.adjust;
   } else {
     var beforeShare=baseShr, beforeAdj=isLegacy?num(meta.mvAdjust):0;
-    if(!isLegacy){ var b=applyTxnDelta(mine,function(x){return !!x&&x<=anchor;}); beforeShare+=b.share; beforeAdj=b.adjust; }
+    if(!isLegacy){ var b=applyTxnDelta(replay,function(x){return !!x&&x<=anchor;}); beforeShare+=b.share; beforeAdj=b.adjust; }
     share=shareC?shareC.value:beforeShare;
     if(valueC){
       var navC=corrOf(meta,'navCorrection');
       var navAt=navC&&navC.asOf&&navC.asOf<=anchor?navC.value:nv;
       adjust=valueC.value-share*navAt;
     } else adjust=beforeAdj;
-    var a=applyTxnDelta(mine,function(x){return !!x&&x>anchor;});
+    var a=applyTxnDelta(replay,function(x){return !!x&&x>anchor;});
     share+=a.share; adjust+=a.adjust;
   }
   share=Math.max(0,share);
@@ -1935,11 +1961,12 @@ function navMeta(rec){
     navCorrection:o.navCorrection||null, shareCorrection:o.shareCorrection||null,
     valueCorrection:o.valueCorrection||null,
     mvAdjust:num(o.mvAdjust)||0, lastTxnDate:o.lastTxnDate||'',
+    appliedTxns:Array.isArray(o.appliedTxns)?o.appliedTxns:[],
     sharePending:!!o.sharePending }; }catch(e){}
   return {memo:raw, share:'', nav:'', navDate:'', track:'', regCode:'', src:'自动', periodLabel:'', periodSeq:0, chain:'',
           baseAmount:'', baseShare:'', basePrincipal:'', baseBuyDate:'', baseNav:'',
           autoNav:'', autoNavDate:'', navCorrection:null, shareCorrection:null, valueCorrection:null,
-          mvAdjust:0, lastTxnDate:'', sharePending:false};
+          mvAdjust:0, lastTxnDate:'', appliedTxns:[], sharePending:false};
 }
 /* 买入日原始登记值：历史记录没有留档时回退到当前登记值，保证「不迁移」也能正常编辑 */
 function baseAmountOf(rec){ var m=navMeta(rec); return m.baseAmount===''?num(rec[F.aMarket]):num(m.baseAmount); }
@@ -2049,6 +2076,8 @@ function savePlainTxn(rec, type, amt, share, date, note){
   var name=selOf(rec,F.aName), cur=selOf(rec,F.aCurrency)||'人民币', id=rid(rec);
   var dir=TXN_DIR[type]||0, navCat=isNavCat(selOf(rec,F.aCat));
   var meta=navMeta(rec), oldAmt=num(rec[F.aMarket]), oldShare=num(meta.share);
+  /* 每笔新流水带唯一结算键；重算落库后写入资产 appliedTxns，保证重算幂等（历史数据尤其关键） */
+  var settleKey='S'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   /* 流水先带上本笔份额事实（仅买卖类），供后续重算与审计 */
   var pvT={};
   pvT[F.tDate]={date:date};
@@ -2058,12 +2087,15 @@ function savePlainTxn(rec, type, amt, share, date, note){
   if(navCat && TXN_SHARE_TYPES[type]) pvT[F.tShare]={number:share};
   pvT[F.tNote]={text:note};
   pvT[F.tPeriod]={text:id};
+  pvT['结算键']={text:settleKey};
   /* 用「现有流水 + 本笔」喂给重算引擎，得到应落库的派生值 */
   var probe={ record_id:id, _id:id };
   Object.keys(rec).forEach(function(k){ probe[k]=rec[k]; });
   probe[F.aNote]={text:JSON.stringify(Object.assign({}, meta, {lastTxnDate:date}))};
   var d=recompute(probe, STORE.txn.concat([pvT]));
-  var patch={ share:d.share, mvAdjust:d.adjust, lastTxnDate:date };
+  var appliedNow=(meta.appliedTxns||[]).slice();
+  appliedNow.push(settleKey);
+  var patch={ share:d.share, mvAdjust:d.adjust, lastTxnDate:date, appliedTxns:appliedNow };
   if(navCat && TXN_SHARE_TYPES[type]) patch.sharePending=false;
   var newAmt=d.amt, newShare=d.share;
   var pvA={};
@@ -2385,6 +2417,8 @@ function bindEvents(){
 
   document.querySelector('#assetTable tbody').addEventListener('click',function(e){
     var t=e.target;
+    var grp=t.closest?t.closest('tr[data-closed-toggle]'):null;
+    if(grp){ CLOSED_OPEN=!CLOSED_OPEN; renderMainTable(); return; }
     if(t.dataset && t.dataset.txn){ e.stopPropagation(); openTxn(t.dataset.txn); return; }
     if(t.dataset && t.dataset.corr){ e.stopPropagation(); openCorrection(t.dataset.corr); return; }
     if(t.dataset && t.dataset.edit){
