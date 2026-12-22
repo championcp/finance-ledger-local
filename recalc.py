@@ -195,6 +195,19 @@ def recompute(rec, txn, nav=None):
         nav, _ = effective_nav(meta)
     mine = [t for t in txn if _belongs(t, rid, name)]
 
+    # 历史数据（无 base* 留档）：落库份额/金额即冻结基准，已含老流水效力，
+    # 不再整段重放；只重放「带结算键且尚未结算」的新流水。结算后键写入资产
+    # 备注 appliedTxns，后续重算不再重复计入，保证幂等。新数据沿用买入日基准。
+    is_legacy = meta.get("baseShare", "") == "" or (
+        cat not in NAV_CATS and meta.get("baseAmount", "") == "")
+    applied = meta.get("appliedTxns") or []
+    def _key(t):
+        k = t.get("结算键", "")
+        if isinstance(k, dict):
+            k = k.get("text") or ""
+        return k
+    replay = [t for t in mine if _key(t) and _key(t) not in applied] if is_legacy else mine
+
     share_c = correction(meta, "shareCorrection")
     value_c = correction(meta, "valueCorrection")
     anchors = [c["asOf"] for c in (share_c, value_c) if c and c["asOf"]]
@@ -205,33 +218,28 @@ def recompute(rec, txn, nav=None):
         if value_c:
             amt = value_c["value"]
             if anchor:
-                ds, da = _apply(mine, lambda d: bool(d) and d > anchor)
+                ds, da = _apply(replay, lambda d: bool(d) and d > anchor)
                 # 余额型无份额变化，只认资金流水
                 amt += da
         else:
             base = _num(meta["baseAmount"]) if meta.get("baseAmount", "") != "" else _num(rec.get("当前市值余额"))
             amt = base
-            for t in mine:
+            for t in replay:
                 ty = t.get("类型", "") or ""
                 if isinstance(ty, dict):
                     ty = ty.get("select") or ""
                 amt += TXN_DIR.get(str(ty), 0) * _num(t.get("金额"))
         return round(max(0.0, amt), 2), "", 0.0
 
-    # 净值型：无锚点时保持原重放口径；有锚点时从锚点重新起算
-    is_legacy = meta.get("baseShare", "") == ""
+    # 净值型：无锚点时从冻结基准 + 未结算新流水起算；有锚点时从锚点重新起算
     base_share = _num(meta.get("share")) if is_legacy else _num(meta.get("baseShare"))
 
     if not anchor:
-        if is_legacy:
-            share = base_share
-            adjust = _num(meta.get("mvAdjust"))
-        else:
-            share = base_share
-            adjust = 0.0
-            ds, da = _apply(mine, lambda d: True)
-            share += ds
-            adjust += da
+        share = base_share
+        adjust = _num(meta.get("mvAdjust")) if is_legacy else 0.0
+        ds, da = _apply(replay, lambda d: True)
+        share += ds
+        adjust += da
         share = max(0.0, share)
         amt = max(0.0, share * nav + adjust) if share > 0 else 0.0
         return round(amt, 2), ("%g" % share), round(adjust, 6)
@@ -241,7 +249,7 @@ def recompute(rec, txn, nav=None):
         before_share = base_share
         before_adj = _num(meta.get("mvAdjust"))
     else:
-        ds_before, da_before = _apply(mine, lambda d: bool(d) and d <= anchor)
+        ds_before, da_before = _apply(replay, lambda d: bool(d) and d <= anchor)
         before_share = base_share + ds_before
         before_adj = da_before
     share = share_c["value"] if share_c else before_share
@@ -252,7 +260,7 @@ def recompute(rec, txn, nav=None):
     else:
         adjust = before_adj
 
-    ds_after, da_after = _apply(mine, lambda d: bool(d) and d > anchor)
+    ds_after, da_after = _apply(replay, lambda d: bool(d) and d > anchor)
     share = max(0.0, share + ds_after)
     adjust += da_after
     amt = max(0.0, share * nav + adjust) if share > 0 else 0.0
